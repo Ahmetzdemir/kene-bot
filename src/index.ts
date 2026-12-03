@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * Squad Türk Keneşi (Türk Squad Sunucuları Birliği) — Discord Botu giriş noktası.
  */

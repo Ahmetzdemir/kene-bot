@@ -113,6 +113,28 @@ npm start
 
 > `AUTO_DEPLOY_COMMANDS=true` ise bot her açılışta slash komutlarını otomatik senkronize eder. Elle kaydetmek için `npm run deploy` (geliştirme) veya `npm run deploy:prod` (derlenmiş) komutlarını kullanabilirsiniz.
 
+### 5. GitHub Packages (`@ahmetzdemir/kene-bot`) Üzerinden Kurulum ve Yayınlama
+
+**Paket olarak kurmak için:**
+1. Projenizde `.npmrc` dosyasına ekleyin:
+   ```ini
+   @ahmetzdemir:registry=https://npm.pkg.github.com
+   //npm.pkg.github.com/:_authToken=GITHUB_TOKEN_BURAYA
+   ```
+2. Paketi kurun ve çalıştırın:
+   ```bash
+   npm install @ahmetzdemir/kene-bot
+   npx kenes-bot
+   ```
+   *(Komut kaydı için `npx kenes-bot-deploy` kullanılabilir.)*
+
+**Yeni sürüm yayınlamak için (GitHub Actions otomatik yayınlar):**
+```bash
+npm version patch   # veya minor / major
+git push origin main --follow-tags
+```
+`.github/workflows/publish-package.yml` akışı her `v*` etiketinde, GitHub Release yayınında veya Actions sekmesinden elle tetiklendiğinde otomatik olarak `typecheck + build + npm publish` adımlarını çalıştırır.
+
 ---
 
 ## Slash Komutları ve Erişim Kuralları
