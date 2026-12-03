@@ -132,9 +132,10 @@ npm start
 | `/ticket-panel-kur` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#destek-ve-basvuru` panelini (ve istenirse `#kenes-tuzugu-bitig` sabit mesajını) yeniden kurar. |
 | `/ban-sorgula` | Herkes | Tüm kanallar | `steam_id64` veya `oyuncu_adi` ile ortak ban veritabanını sorgular. |
 
-### Ticket Transcript (HTML Sohbet Dökümü)
-- `🔒 Talebi Kapat & Arşivle` butonuna basıldığında kanaldaki tüm mesajlar (tarih/saat, kullanıcı adı/ID, içerik, embed ve dosya bağlantıları) kronolojik sırayla **HTML transcript** dosyasına dönüştürülür.
-- Oluşturulan dosya hem talebi açan kullanıcıya **DM** olarak (DM kapalıysa hata vermeden loga not düşülür) hem de `#ticket-arsiv-log` kanalına gönderilir; veritabanında durum `CLOSED` olarak güncellenir ve oda **5 saniye** sonra silinir.
+### Ticket Sistemi, Yetkili Çağırma ve Sohbet Dökümü (Transcript)
+- `#destek-ve-basvuru` kanalında **seçilebilir açılır liste (`Select Menu`)** üzerinden kategori seçildiğinde kullanıcıya ve ilgili yetkili ekibe özel oda açılır.
+- Açılan oda içinde spam korumalı (5 dakika bekleme süreli) **`🔔 Yetkili Çağır`** butonu ve **`🔒 Talebi Kapat & Arşivle`** butonu bulunur.
+- Talep kapatıldığında kanaldaki tüm mesajlar (tarih/saat, kullanıcı adı/ID, içerik ve dosya bağlantıları) Discord'da doğrudan okunabilir düzenli bir **`.txt` sohbet dökümüne** çevrilir; konuşma özetiyle birlikte talebi açan kullanıcıya **DM** olarak (DM kapalıysa hata vermeden loga not düşülür) ve `#ticket-arsiv-log` kanalına gönderilir, DB durumu `CLOSED` yapılır ve oda **5 saniye** sonra silinir.
 
 ---
 

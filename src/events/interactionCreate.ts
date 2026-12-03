@@ -9,7 +9,7 @@ import { Events, MessageFlags, type Client, type Interaction } from 'discord.js'
 import { commandMap } from '../commands';
 import { handleElectionButton } from '../services/electionService';
 import { handleProposalButton, handleProposalModal } from '../services/proposalService';
-import { closeTicket, deleteTicket, openTicket } from '../services/ticketService';
+import { callStaff, closeTicket, deleteTicket, openTicket } from '../services/ticketService';
 import { scanAssetFiles } from '../utils/assetLoader';
 import { safeReply } from '../utils/embeds';
 import { createLogger } from '../utils/logger';
@@ -57,7 +57,16 @@ export function registerInteractionEvent(client: Client): void {
         return;
       }
 
-      /* 3) Kalıcı butonlar --------------------------------------------- */
+      /* 3) Seçilebilir menüler (ticket kategorisi seçimi) -------------- */
+      if (interaction.isStringSelectMenu()) {
+        if (!interaction.inCachedGuild()) return;
+        if (interaction.customId === 'ticket:select' && interaction.values[0]) {
+          return await openTicket(interaction, interaction.values[0]);
+        }
+        return;
+      }
+
+      /* 4) Kalıcı butonlar --------------------------------------------- */
       if (interaction.isButton()) {
         if (!interaction.inCachedGuild()) return;
         const [scope, action, arg1, arg2] = interaction.customId.split(':');
@@ -68,6 +77,7 @@ export function registerInteractionEvent(client: Client): void {
         if (scope === 'ticket') {
           if (action === 'open' && arg1) return await openTicket(interaction, arg1);
           const id = parsePositiveInt(arg1);
+          if (action === 'call' && id) return await callStaff(interaction, id);
           if (action === 'close' && id) return await closeTicket(interaction, id);
           if (action === 'delete' && id) return await deleteTicket(interaction, id);
           return;

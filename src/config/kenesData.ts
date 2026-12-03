@@ -333,7 +333,7 @@ export const CATEGORY_DEFS: readonly CategoryDef[] = [
     name: '🎫 DESTEK & BAŞVURU OTAĞI',
     access: 'panel',
     channels: [
-      { key: 'destekPanel', name: 'destek-ve-basvuru', type: 'text', topic: '🎫 Otağ (Merkez): Butonlara tıklayarak size özel destek / başvuru odası açın.' },
+      { key: 'destekPanel', name: 'destek-ve-basvuru', type: 'text', topic: '🎫 Otağ (Merkez): Açılır listeden konu seçerek size özel destek / başvuru odası açın.' },
     ],
   },
   {
@@ -417,7 +417,7 @@ export const CATEGORY_DEFS: readonly CategoryDef[] = [
         key: 'ticketArsivLog',
         name: 'ticket-arsiv-log',
         type: 'text',
-        topic: '📑 Kapatılan destek taleplerinin HTML sohbet dökümleri (transcript) ve teslim kayıtları.',
+        topic: '📑 Kapatılan destek taleplerinin sohbet dökümleri (.txt transcript) ve teslim kayıtları.',
       },
     ],
   },
@@ -456,6 +456,7 @@ export type TicketTypeKey = 'temsilci' | 'klan' | 'destek';
 export interface TicketTypeDef {
   key: TicketTypeKey;
   label: string;
+  menuDescription: string;
   emoji: string;
   style: ButtonStyle;
   channelPrefix: string;
@@ -468,6 +469,7 @@ export const TICKET_TYPES: readonly TicketTypeDef[] = [
   {
     key: 'temsilci',
     label: 'Sunucu Temsilcisi Kaydı',
+    menuDescription: 'Keneş üyesi sunucunun Toy (Meclis) temsilcisi olarak kayıt başvurusu',
     emoji: '🛡️',
     style: ButtonStyle.Primary,
     channelPrefix: 'temsilci',
@@ -483,6 +485,7 @@ export const TICKET_TYPES: readonly TicketTypeDef[] = [
   {
     key: 'klan',
     label: 'Klan Temsilcisi Kaydı',
+    menuDescription: 'Katılımcı Türk Squad klanı adına temsilci kayıt başvurusu',
     emoji: '⚔️',
     style: ButtonStyle.Success,
     channelPrefix: 'klan',
@@ -498,6 +501,7 @@ export const TICKET_TYPES: readonly TicketTypeDef[] = [
   {
     key: 'destek',
     label: 'Genel Destek / Şikayet & Kanıt Bildirimi',
+    menuDescription: 'Genel destek, oyuncu şikâyeti veya kanıt bildirimi oluşturun',
     emoji: '📩',
     style: ButtonStyle.Secondary,
     channelPrefix: 'destek',

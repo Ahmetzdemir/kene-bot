@@ -1,14 +1,14 @@
 /**
- * Butonlu özel destek odası (ticket) sistemi.
+ * Seçilebilir menülü özel destek odası (ticket) sistemi.
  *
- * Kapatma akışı:
- *  1. Kanaldaki tüm mesajlar kronolojik sırayla toplanır ve HTML transcript üretilir.
- *  2. Transcript dosyası + özet kart, talebi açan kullanıcıya DM ile gönderilir (kapalı DM'de çökmez).
- *  3. Transcript + teslim durumu `#ticket-arsiv-log` kanalına kayıt olarak gönderilir.
- *  4. Veritabanında talep durumu `CLOSED` olarak güncellenir.
- *  5. 5 saniye sonra ticket kanalı silinir.
+ * Özellikler:
+ *  - #destek-ve-basvuru kanalından seçilebilir menü (StringSelectMenu) ile oda açılır.
+ *  - Açılan odada spam korumalı (5 dk) `🔔 Yetkili Çağır` ve `🔒 Talebi Kapat & Arşivle` butonları yer alır.
+ *  - Kapatıldığında kanaldaki tüm mesajlar düzenli `.txt` sohbet dökümüne çevrilir,
+ *    talebi açana DM olarak (kapalıysa loga not düşülür) ve `#ticket-arsiv-log` kanalına gönderilir,
+ *    DB durumu `CLOSED` yapılır ve oda 5 saniye sonra silinir.
  *
- * customId biçimi: ticket:open:<tür> | ticket:close:<id> | ticket:delete:<id>
+ * customId biçimi: ticket:select | ticket:open:<tür> | ticket:call:<id> | ticket:close:<id> | ticket:delete:<id>
  */
 import {
   ActionRowBuilder,
@@ -19,6 +19,7 @@ import {
   type ButtonInteraction,
   type CategoryChannel,
   type Guild,
+  type StringSelectMenuInteraction,
   type TextChannel,
 } from 'discord.js';
 import { COLORS, TICKET_BY_KEY, type CategoryKey, type TicketTypeKey } from '../config/kenesData';
@@ -29,12 +30,22 @@ import { discordTime, kenesEmbed } from '../utils/embeds';
 import { channelConfigKey, getCategory, getRoleIds, getTextChannel } from '../utils/guildResolver';
 import { createLogger } from '../utils/logger';
 import { categoryOverwrites, contextFromGuild, hasAnyRole, isGuildOwner, ticketOverwrites } from '../utils/permissions';
-import { buildTranscriptAttachment, collectChannelMessages, renderTicketTranscriptHtml } from './transcriptService';
+import { buildTicketSelectRow } from './contentBuilders';
+import {
+  buildConversationPreview,
+  buildTranscriptAttachment,
+  collectChannelMessages,
+  renderTicketTranscriptText,
+} from './transcriptService';
 
 const log = createLogger('ticket');
 
 /** Aynı talebin eşzamanlı iki kez kapatılmasını engelleyen kilit kümesi. */
 const closingTickets = new Set<number>();
+
+/** Yetkili çağırma spam koruması: talep başına son çağrı zamanı (5 dakika bekleme). */
+const CALL_COOLDOWN_MS = 5 * 60 * 1000;
+const callCooldowns = new Map<number, number>();
 
 const CATEGORY_FOR: Record<'cat_aktifDestek' | 'cat_arsiv', { name: string; access: 'ticketCategory' | 'archive' }> = {
   cat_aktifDestek: { name: '🎫 AKTİF DESTEK ODALARI', access: 'ticketCategory' },
@@ -68,7 +79,7 @@ async function ensureArchiveLogChannel(guild: Guild): Promise<TextChannel | null
       name: 'ticket-arsiv-log',
       type: ChannelType.GuildText,
       parent: archiveCategory.id,
-      topic: '📑 Kapatılan destek taleplerinin HTML sohbet dökümleri (transcript) ve teslim kayıtları.',
+      topic: '📑 Kapatılan destek taleplerinin sohbet dökümleri (transcript) ve teslim kayıtları.',
       permissionOverwrites: categoryOverwrites(contextFromGuild(guild, me.id), 'archive'),
       reason: 'Squad Türk Keneşi ticket arşiv log kanalı',
     });
@@ -80,8 +91,14 @@ async function ensureArchiveLogChannel(guild: Guild): Promise<TextChannel | null
   }
 }
 
-function closeRow(ticketId: number, disabled = false) {
+function ticketControlsRow(ticketId: number, disabled = false) {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`ticket:call:${ticketId}`)
+      .setLabel('Yetkili Çağır')
+      .setEmoji('🔔')
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId(`ticket:close:${ticketId}`)
       .setLabel('Talebi Kapat & Arşivle')
@@ -96,7 +113,10 @@ function canManage(interaction: ButtonInteraction<'cached'>, ticket: TicketRecor
   return isGuildOwner(interaction.member) || (type ? hasAnyRole(interaction.member, type.staffRoles) : false);
 }
 
-export async function openTicket(interaction: ButtonInteraction<'cached'>, typeKey: string): Promise<void> {
+export async function openTicket(
+  interaction: ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>,
+  typeKey: string,
+): Promise<void> {
   const type = TICKET_BY_KEY.get(typeKey as TicketTypeKey);
   if (!type) {
     await interaction.reply({ content: '⚠️ Bilinmeyen talep türü.', flags: MessageFlags.Ephemeral });
@@ -105,11 +125,16 @@ export async function openTicket(interaction: ButtonInteraction<'cached'>, typeK
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const { guild, user } = interaction;
 
+  // Açılır menüden seçim yapıldıysa menüyü varsayılan haline sıfırla (tekrar seçilebilsin).
+  if (interaction.isStringSelectMenu()) {
+    await interaction.message.edit({ components: [buildTicketSelectRow()] }).catch(() => undefined);
+  }
+
   const existing = ticketRepository.findOpen(guild.id, user.id, type.key);
   if (existing) {
     const channel = existing.channel_id ? guild.channels.cache.get(existing.channel_id) : undefined;
     if (channel) {
-      await interaction.editReply(`ℹ️ Bu türde zaten açık bir talebiniz var: ${channel}`);
+      await interaction.editReply(`ℹ️ Bu kategoride zaten açık bir talebiniz var: ${channel}`);
       return;
     }
     ticketRepository.close(existing.id, 'system:missing-channel');
@@ -140,7 +165,8 @@ export async function openTicket(interaction: ButtonInteraction<'cached'>, typeK
           '**Lütfen aşağıdaki bilgileri bu odaya yazın:**',
           ...type.checklist.map((c) => `• ${c}`),
           '',
-          'Yetkili ekip en kısa sürede dönüş yapacaktır. İşiniz bittiğinde aşağıdaki butonla talebi kapatabilirsiniz (sohbet dökümü tarafınıza DM ile gönderilecektir).',
+          '🔔 Yetkililere bildirim göndermek için **`Yetkili Çağır`** butonunu kullanabilirsiniz.',
+          '🔒 İşiniz bittiğinde **`Talebi Kapat & Arşivle`** butonuna basın (sohbet dökümü tarafınıza DM ile gönderilecektir).',
         ].join('\n'),
       )
       .addFields({ name: 'Açılış', value: discordTime(ticket.created_at), inline: true });
@@ -152,7 +178,7 @@ export async function openTicket(interaction: ButtonInteraction<'cached'>, typeK
       content: `${user} ${staffIds.map((id) => `<@&${id}>`).join(' ')}`.trim(),
       embeds: [embed],
       files: bundle.files,
-      components: [closeRow(ticket.id)],
+      components: [ticketControlsRow(ticket.id)],
       allowedMentions: { users: [user.id], roles: staffIds },
     });
 
@@ -162,6 +188,59 @@ export async function openTicket(interaction: ButtonInteraction<'cached'>, typeK
     log.error('Ticket oluşturulamadı', err);
     await interaction.editReply('❌ Destek odası oluşturulamadı. Lütfen bir yetkiliye bildirin.');
   }
+}
+
+/** Ticket odasında yetkili ekibi etiketleyerek çağırır (5 dk spam korumalı). */
+export async function callStaff(interaction: ButtonInteraction<'cached'>, ticketId: number): Promise<void> {
+  const ticket = ticketRepository.get(ticketId);
+  if (!ticket || ticket.guild_id !== interaction.guildId) {
+    await interaction.reply({ content: '⚠️ Talep kaydı bulunamadı.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (ticket.status !== 'OPEN') {
+    await interaction.reply({ content: 'ℹ️ Bu talep kapatılmış; yetkili çağrılamaz.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (ticket.user_id !== interaction.user.id && !canManage(interaction, ticket)) {
+    await interaction.reply({ content: '⛔ Bu odada yalnızca talep sahibi veya yetkili ekip çağrı yapabilir.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const nowMs = Date.now();
+  const lastCall = callCooldowns.get(ticket.id) ?? 0;
+  const remainingMs = lastCall + CALL_COOLDOWN_MS - nowMs;
+  if (remainingMs > 0) {
+    const totalSec = Math.ceil(remainingMs / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    const waitText = min > 0 ? `${min} dk ${sec} sn` : `${sec} sn`;
+    await interaction.reply({
+      content: `⏳ Yetkili ekip yakın zamanda çağrıldı. Tekrar çağırmak için **${waitText}** bekleyin.`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const channel = interaction.channel;
+  if (!channel || channel.type !== ChannelType.GuildText) return;
+
+  callCooldowns.set(ticket.id, nowMs);
+  const type = TICKET_BY_KEY.get(ticket.type);
+  const staffIds = type ? getRoleIds(interaction.guild, type.staffRoles) : [];
+  const pingText = staffIds.length > 0 ? staffIds.map((id) => `<@&${id}>`).join(' ') : `<@${interaction.guild.ownerId}>`;
+
+  const embed = kenesEmbed(COLORS.warning)
+    .setTitle(`🔔 Yetkili Çağrısı — Talep #${String(ticket.id).padStart(4, '0')}`)
+    .setDescription(
+      `${interaction.user} destek talebi için **yetkili ekibi çağırdı**.\nMüsait olan bir yetkili en kısa sürede ilgilenecektir.`,
+    );
+
+  await interaction.reply({ content: '✅ Yetkili ekip odaya çağrıldı!', flags: MessageFlags.Ephemeral });
+  await channel.send({
+    content: `🔔 ${pingText}`,
+    embeds: [embed],
+    allowedMentions: staffIds.length > 0 ? { roles: staffIds } : { users: [interaction.guild.ownerId] },
+  });
 }
 
 export async function closeTicket(interaction: ButtonInteraction<'cached'>, ticketId: number): Promise<void> {
@@ -187,17 +266,20 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
 
   closingTickets.add(ticket.id);
   try {
-    await interaction.update({ components: [closeRow(ticket.id, true)] });
-    await channel.send('📑 Sohbet dökümü (HTML transcript) hazırlanıyor, lütfen bekleyin…').catch(() => undefined);
+    await interaction.update({ components: [ticketControlsRow(ticket.id, true)] });
+    const statusMsg = await channel
+      .send('📑 Sohbet dökümü (transcript) hazırlanıyor, lütfen bekleyin…')
+      .catch(() => null);
 
     const closedAt = Date.now();
     const type = TICKET_BY_KEY.get(ticket.type);
     const ticketLabel = type ? `${type.emoji} ${type.label}` : ticket.type;
     const opener = await interaction.client.users.fetch(ticket.user_id).catch(() => null);
 
-    // 1) Kanaldaki tüm mesajları kronolojik sırayla topla ve HTML transcript oluştur
-    const messages = await collectChannelMessages(channel);
-    const html = renderTicketTranscriptHtml(
+    // 1) Kanaldaki tüm mesajları kronolojik sırayla topla (kapatma bildirimini hariç tut) ve temiz .txt üret
+    const exclude = new Set<string>(statusMsg ? [statusMsg.id] : []);
+    const messages = await collectChannelMessages(channel, exclude);
+    const transcriptText = renderTicketTranscriptText(
       {
         ticketId: ticket.id,
         ticketType: ticket.type,
@@ -213,8 +295,9 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
       },
       messages,
     );
+    const preview = buildConversationPreview(messages);
 
-    // 2) Talebi açan kullanıcıya DM ile özet kart + HTML transcript gönder (kapalı DM'de çökmez)
+    // 2) Talebi açan kullanıcıya DM ile özet kart + temiz .txt sohbet dökümü gönder (kapalı DM'de çökmez)
     let dmStatus = '✅ Kullanıcıya DM ile iletildi.';
     if (opener) {
       try {
@@ -224,7 +307,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
           .setDescription(
             [
               `**${interaction.guild.name}** sunucusundaki talebiniz kapatıldı.`,
-              'Konuşmanın tamamını ekteki **HTML sohbet dökümü (transcript)** dosyasını tarayıcınızda açarak inceleyebilirsiniz.',
+              'Konuşmanın tamamını ekteki **`.txt` sohbet dökümü** dosyasında doğrudan okuyabilirsiniz.',
             ].join('\n'),
           )
           .addFields(
@@ -233,10 +316,11 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
             { name: 'Toplam Mesaj', value: `${messages.length}`, inline: true },
             { name: 'Açılış', value: discordTime(ticket.created_at), inline: true },
             { name: 'Kapanış', value: discordTime(closedAt), inline: true },
+            { name: '💬 Konuşma Özeti', value: preview },
           );
         const dmLogo = dmBundle.use('kenesLogo');
         if (dmLogo) dmEmbed.setThumbnail(dmLogo);
-        const dmTranscript = buildTranscriptAttachment(ticket.id, ticket.type, html);
+        const dmTranscript = buildTranscriptAttachment(ticket.id, ticket.type, transcriptText);
         await opener.send({ embeds: [dmEmbed], files: [...dmBundle.files, dmTranscript.attachment] });
       } catch (err) {
         dmStatus = "⚠️ Kullanıcının DM'leri kapalı olduğu için iletilemedi.";
@@ -246,7 +330,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
       dmStatus = "⚠️ Kullanıcıya ulaşılamadığı (veya DM'leri kapalı olduğu) için iletilemedi.";
     }
 
-    // 3) #ticket-arsiv-log kanalına özet kart + HTML transcript dosyasını kaydet
+    // 3) #ticket-arsiv-log kanalına özet kart + temiz .txt sohbet dökümü kaydet
     const logChannel = await ensureArchiveLogChannel(interaction.guild);
     if (logChannel) {
       try {
@@ -262,10 +346,11 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
             { name: 'DM Teslim Durumu', value: dmStatus },
             { name: 'Açılış', value: discordTime(ticket.created_at), inline: true },
             { name: 'Kapanış', value: discordTime(closedAt), inline: true },
+            { name: '💬 Konuşma Özeti', value: preview },
           );
         const logLogo = logBundle.use('kenesLogo');
         if (logLogo) logEmbed.setThumbnail(logLogo);
-        const logTranscript = buildTranscriptAttachment(ticket.id, ticket.type, html);
+        const logTranscript = buildTranscriptAttachment(ticket.id, ticket.type, transcriptText);
         await logChannel.send({
           embeds: [logEmbed],
           files: [...logBundle.files, logTranscript.attachment],
@@ -280,6 +365,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
 
     // 4) SQLite veritabanında ticket durumunu CLOSED yap
     ticketRepository.close(ticket.id, interaction.user.id);
+    callCooldowns.delete(ticket.id);
 
     // 5) 5 saniye sonra kanalı sil
     await channel

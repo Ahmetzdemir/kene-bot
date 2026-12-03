@@ -4,11 +4,13 @@
  */
 import {
   ActionRowBuilder,
-  ButtonBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   type AttachmentBuilder,
   type EmbedBuilder,
   type Guild,
   type GuildMember,
+  type MessageActionRowComponentBuilder,
 } from 'discord.js';
 import {
   COLORS,
@@ -28,7 +30,7 @@ export interface MessagePayload {
   content?: string;
   embeds: EmbedBuilder[];
   files: AttachmentBuilder[];
-  components?: ActionRowBuilder<ButtonBuilder>[];
+  components?: ActionRowBuilder<MessageActionRowComponentBuilder>[];
 }
 
 const mention = (guild: Guild, key: Parameters<typeof getTextChannel>[1]) => {
@@ -96,7 +98,7 @@ export function buildCharterMessage(guild: Guild): MessagePayload {
       },
       {
         name: '🎫 Başvuru & Destek',
-        value: `Temsilci kaydı, klan kaydı, şikâyet ve kanıt bildirimleri için ${mention(guild, 'destekPanel')} kanalındaki butonları kullanın.`,
+        value: `Temsilci kaydı, klan kaydı, şikâyet ve kanıt bildirimleri için ${mention(guild, 'destekPanel')} kanalındaki açılır menüyü kullanın.`,
       },
     );
 
@@ -123,30 +125,42 @@ export function buildCharterMessage(guild: Guild): MessagePayload {
   return { embeds: [main, ...founderEmbeds], files: bundle.files };
 }
 
-/** #destek-ve-basvuru kanalındaki 3 butonlu ticket paneli. */
+/** #destek-ve-basvuru kanalındaki seçilebilir destek kategorisi menüsü satırı. */
+export function buildTicketSelectRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('ticket:select')
+    .setPlaceholder('🎫 Bir başvuru veya destek kategorisi seçin…')
+    .addOptions(
+      TICKET_TYPES.map((t) =>
+        new StringSelectMenuOptionBuilder()
+          .setLabel(t.label)
+          .setValue(t.key)
+          .setDescription(t.menuDescription)
+          .setEmoji(t.emoji),
+      ),
+    );
+  return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(menu);
+}
+
+/** #destek-ve-basvuru kanalındaki seçilebilir menülü ticket paneli. */
 export function buildTicketPanel(): MessagePayload {
   const bundle = new AssetBundle();
   const embed = kenesEmbed(COLORS.brand)
     .setTitle('🎫 Destek & Başvuru Otağı (Merkezi)')
     .setDescription(
       [
-        'Aşağıdaki butonlardan size uygun olanı seçin. Bot, **yalnızca sizin ve ilgili yetkili ekibin** görebileceği özel bir oda açacaktır.',
+        'Aşağıdaki **seçilebilir listeden** size uygun başvuru veya destek konusunu seçin. Bot, **yalnızca sizin ve ilgili yetkili ekibin** görebileceği özel bir oda açacaktır.',
         '',
-        ...TICKET_TYPES.map((t) => `${t.emoji} **${t.label}**\n> ${t.intro.replace(/\*\*/g, '')}`),
+        ...TICKET_TYPES.map((t) => `${t.emoji} **${t.label}**\n> ${t.menuDescription}`),
         '',
-        '⚠️ Gereksiz veya tekrar eden talepler kapatılabilir. Aynı türde aynı anda yalnızca **1** açık talebiniz olabilir.',
+        '🔔 Açılan odada **`Yetkili Çağır`** butonuyla yetkili ekibe bildirim gönderebilirsiniz.',
+        '⚠️ Aynı kategoride aynı anda yalnızca **1** açık talebiniz olabilir.',
       ].join('\n'),
     );
   const logo = bundle.use('kenesLogo');
   if (logo) embed.setThumbnail(logo);
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    TICKET_TYPES.map((t) =>
-      new ButtonBuilder().setCustomId(`ticket:open:${t.key}`).setLabel(t.label).setEmoji(t.emoji).setStyle(t.style),
-    ),
-  );
-
-  return { embeds: [embed], files: bundle.files, components: [row] };
+  return { embeds: [embed], files: bundle.files, components: [buildTicketSelectRow()] };
 }
 
 /** Yeni üyeye #genel-sohbet-otagi kanalında gönderilen hoş geldin kartı. */
