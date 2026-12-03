@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Squad Türk Keneşi (Türk Squad Sunucuları Birliği) — Discord Botu giriş noktası.
+ * Squad Türk Keneşi (Türk Squad Sunucuları Birliği) — Discord Botu + Web Yönetim Paneli giriş noktası.
  */
 import 'dotenv/config';
 import { Client, GatewayIntentBits, Partials } from 'discord.js';
@@ -8,6 +8,7 @@ import { db, runMigrations } from './database/db';
 import { registerEvents } from './events';
 import { ensureAssetsDir } from './utils/assetLoader';
 import { createLogger } from './utils/logger';
+import { startWebPanel } from './web/server';
 
 const log = createLogger('main');
 
@@ -31,13 +32,17 @@ const client = new Client({
 });
 
 registerEvents(client);
+const webServer = startWebPanel(client);
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
-  log.info(`${signal} alındı, bot kapatılıyor…`);
+  log.info(`${signal} alındı, bot ve web panel kapatılıyor…`);
   try {
+    if (webServer) {
+      await new Promise<void>((resolve) => webServer.close(() => resolve()));
+    }
     await client.destroy();
   } finally {
     try {

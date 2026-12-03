@@ -238,7 +238,7 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
     }
     const principlesChannel = textChannels.get('ilkeler');
     if (principlesChannel) {
-      for (const payload of buildPrinciplesMessages()) {
+      for (const payload of buildPrinciplesMessages(guild.id)) {
         await principlesChannel.send(payload);
       }
     }

@@ -31,6 +31,13 @@ import { getTextChannel } from '../utils/guildResolver';
 export const DEFAULT_CHARTER_TITLE = `📜 Keneş Tüzüğü (Bitig) — ${KENES.shortName}`;
 export const CHARTER_TITLE_KEY = 'charter:title';
 export const CHARTER_BODY_KEY = 'charter:body';
+export const PRINCIPLES_SECTIONS_KEY = 'principles:sections';
+
+export interface CustomPrincipleSection {
+  title: string;
+  description: string;
+  color: string;
+}
 
 export interface MessagePayload {
   content?: string;
@@ -155,9 +162,60 @@ export function buildCharterMessage(guild: Guild, options: CharterBuildOptions =
 /**
  * #ilkeler-ve-calisma-mantigi kanalına gönderilen 4 bölümlük tam resmi
  * Yönetim Yapısı, Çalışma Grupları, 5/5 Çalışma Mantığı ve Topluluk Tüzüğü.
- * Discord'un mesaj başına 6.000 karakter embed sınırını aşmamak için 4 mesaj halinde döner.
+ * Panelden özel bölümler kaydedildiyse onları kullanır; yoksa varsayılan 4 bölümü döner.
  */
-export function buildPrinciplesMessages(): MessagePayload[] {
+export function buildPrinciplesMessages(guildId?: string): MessagePayload[] {
+  if (guildId) {
+    const raw = configRepository.get(guildId, PRINCIPLES_SECTIONS_KEY);
+    if (raw) {
+      try {
+        const sections = JSON.parse(raw) as CustomPrincipleSection[];
+        if (Array.isArray(sections) && sections.length > 0) {
+          return sections.map((sec, idx) => {
+            const bundle = new AssetBundle();
+            const parsedColor = Number.parseInt(sec.color.replace('#', ''), 16);
+            const embed = kenesEmbed(Number.isFinite(parsedColor) ? parsedColor : COLORS.brand)
+              .setTitle(truncate(sec.title, 256))
+              .setDescription(truncate(sec.description, 4096));
+            if (idx === 0) {
+              const logo = bundle.use('kenesLogo');
+              if (logo) embed.setThumbnail(logo);
+            }
+            if (idx === sections.length - 1) {
+              const banner = bundle.use('banner');
+              if (banner) embed.setImage(banner);
+            } else {
+              embed.setTimestamp(null);
+            }
+            return { embeds: [embed], files: bundle.files };
+          });
+        }
+      } catch {
+        /* bozuk JSON varsa varsayılana düş */
+      }
+    }
+  }
+
+  return buildDefaultPrinciplesMessages();
+}
+
+/** Varsayılan 4 bölümü panel düzenleyicisinde ön-doldurma için düz metin listesi olarak döndürür. */
+export function getDefaultPrinciplesAsSections(): CustomPrincipleSection[] {
+  return buildDefaultPrinciplesMessages().map((payload) => {
+    const e = payload.embeds[0]!.toJSON();
+    const parts: string[] = [];
+    if (e.description) parts.push(e.description);
+    for (const f of e.fields ?? []) parts.push(`\n**${f.name}**\n${f.value}`);
+    const hex = `#${(e.color ?? COLORS.brand).toString(16).padStart(6, '0').toUpperCase()}`;
+    return {
+      title: e.title ?? '',
+      description: parts.join('\n').trim(),
+      color: hex,
+    };
+  });
+}
+
+function buildDefaultPrinciplesMessages(): MessagePayload[] {
   const b1 = new AssetBundle();
   const embed1 = kenesEmbed(COLORS.brand)
     .setTitle('🏛️ TÜRK SQUAD SUNUCULARI BİRLİĞİ — YÖNETİM YAPISI (BÖLÜM 1)')

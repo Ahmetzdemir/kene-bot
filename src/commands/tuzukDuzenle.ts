@@ -62,7 +62,7 @@ export async function refreshPrinciplesInChannel(
     }
 
     let firstUrl = channel.url;
-    for (const [i, payload] of buildPrinciplesMessages().entries()) {
+    for (const [i, payload] of buildPrinciplesMessages(guild.id).entries()) {
       const sent = await channel.send(payload);
       if (i === 0) firstUrl = sent.url;
     }

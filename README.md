@@ -165,6 +165,20 @@ git push origin main --follow-tags
 
 ---
 
+## Web Yönetim Paneli (Keneş Komuta Otağı)
+
+Bot çalıştığında aynı süreç içinde uzaktan erişilebilir web yönetim paneli de açılır (varsayılan: `http://localhost:3847`).
+
+- **Uzaktan Duyuru & Kanal Mesajı:** `#yarlig-ve-duyurular`, `#etkinlik-ve-toy-takvimi` veya sunucudaki herhangi bir metin kanalına canlı Discord Embed önizlemesiyle mesaj, `@everyone`/`@here`/rol etiketi, afiş görseli ve `.mp4`/`.mov`/`.webm` video gönderimi.
+- **Uzaktan Metin Düzenleme:** `#kenes-tuzugu-bitig` (Keneş Tüzüğü), `#ilkeler-ve-calisma-mantigi` (4 bölüm ayrı ayrı), `#destek-ve-basvuru` ve botun herhangi bir kanalda gönderdiği mevcut mesajların canlı düzenlenmesi.
+- **Uzaktan Rol & Üye Yönetimi:** Üye arama, tek tıkla rol verme/alma, güvenli rol adı/rengi/görünümü düzenleme (hiçbir role `Administrator`, `ManageChannels`, `ManageRoles`, `ManageGuild` verilemez).
+- **Ortak Ban, Ticket & 5/5 Oylama:** Yeni ortak ban yayınlama, kayıt listeleme/silme, destek talepleri ve memnuniyet puanları takibi.
+- **Güvenlik:** Bellek-içi kısa ömürlü JWT Access Token (15 dk), `HttpOnly; SameSite=Strict` Refresh Cookie, double-submit CSRF koruması, giriş hız sınırlayıcı ve Helmet CSP başlıkları.
+
+> **Dışarıdan / Uzaktan Erişim:** `.env` içinde `PANEL_HOST=0.0.0.0` tanımlıdır. VPS üzerinde doğrudan `http://<sunucu-ip>:3847` (tercihen Nginx/Caddy HTTPS reverse proxy arkasında) veya yerel bilgisayardan anında güvenli HTTPS linki için `cloudflared tunnel --url http://localhost:3847` ile uzaktan erişebilirsiniz.
+
+---
+
 ## İlk Kurulum Sonrası Önemli Adımlar
 
 1. `/kenes-kur` tamamlandıktan sonra 5 kurucu sunucunun baş yöneticilerine hem **`Kurucu Sunucu Yöneticisi`** rolünü hem de temsil ettikleri sunucunun etiket rolünü (`[ÇB] Çay Bahçesi`, `[OG] Türkiye Gamer`, `[ALTAI] Altai Community`, `[COTA] Cota`, `[HARP] Harp Community`) verin. Bot, 5/5 oylamada her sunucunun 1 oy hakkını bu etiket rolüyle doğrular.

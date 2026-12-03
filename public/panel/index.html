@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keneş Komuta Otağı — Squad Türk Keneşi Yönetim Paneli</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Giriş Ekranı -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-emblem" aria-hidden="true">⚔️</div>
+      <p class="eyebrow">SQUAD TÜRK KENEŞİ</p>
+      <h1 class="login-title">Komuta Otağı</h1>
+      <p class="login-sub">Uzaktan duyuru, tüzük düzenleme, rol ve ortak ban yönetim paneli.</p>
+
+      <form id="login-form" class="stack-md" novalidate>
+        <div class="field">
+          <label for="login-password">Panel Erişim Şifresi</label>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="••••••••••••"
+            required
+          />
+          <p id="login-error" class="field-error" role="alert"></p>
+        </div>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-full">Otağa Giriş Yap</button>
+      </form>
+      <p class="login-hint">Oturumlar HttpOnly güvenli çerez + CSRF doğrulaması ile korunur.</p>
+    </div>
+  </section>
+
+  <!-- Ana Panel -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Ana gezinme">
+      <div class="brand">
+        <div class="brand-mark">⚔️</div>
+        <div class="brand-text">
+          <span class="brand-eyebrow">TÜRK SQUAD BİRLİĞİ</span>
+          <strong class="brand-name">Keneş Komuta Otağı</strong>
+        </div>
+        <button id="mobile-close" class="icon-btn mobile-only" type="button" aria-label="Menüyü kapat">✕</button>
+      </div>
+
+      <div class="guild-box">
+        <label for="guild-select" class="micro-label">Aktif Sunucu</label>
+        <select id="guild-select" class="select"></select>
+      </div>
+
+      <nav class="nav" role="tablist">
+        <button class="nav-item active" type="button" data-tab="overview">
+          <span class="nav-icon">📡</span><span>Komuta Özeti</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="announce">
+          <span class="nav-icon">📯</span><span>Duyuru & Mesaj</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="texts">
+          <span class="nav-icon">📜</span><span>Metinleri Düzenle</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="roles">
+          <span class="nav-icon">🎖️</span><span>Roller & Üyeler</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="records">
+          <span class="nav-icon">🔨</span><span>Ban, Ticket & Oylama</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="bot-status">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <div class="bot-meta">
+            <strong id="bot-tag">Bağlanıyor…</strong>
+            <span id="bot-ping" class="mono muted">— ms</span>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm btn-full" type="button">Çıkış Yap</button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobile-open" class="icon-btn mobile-only" type="button" aria-label="Menüyü aç">☰</button>
+          <div>
+            <h2 id="page-title" class="page-title">Komuta Özeti</h2>
+            <p id="page-subtitle" class="page-sub">Sunucu canlı durumu ve hızlı işlemler</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button id="refresh-btn" class="btn btn-secondary btn-sm" type="button">↻ Yenile</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- 1) KOMUTA ÖZETİ -->
+        <section id="tab-overview" class="tab-panel active">
+          <div class="stats-grid" id="overview-stats"></div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h3>Hızlı Komutlar</h3>
+                <span class="muted">Tek tıkla canlı işlem</span>
+              </div>
+              <div class="quick-actions">
+                <button class="action-tile" type="button" data-jump="announce" data-channel-key="duyuru">
+                  <strong>📯 Duyuru Yayınla</strong>
+                  <span>#yarlig-ve-duyurular kanalına görsel/video destekli duyuru gönder</span>
+                </button>
+                <button class="action-tile" type="button" data-jump="texts" data-subtab="charter">
+                  <strong>📜 Tüzüğü Düzenle</strong>
+                  <span>#kenes-tuzugu-bitig başlık ve metnini anında güncelle</span>
+                </button>
+                <button class="action-tile" type="button" data-jump="texts" data-subtab="principles">
+                  <strong>⚖️ İlkeleri Düzenle</strong>
+                  <span>#ilkeler-ve-calisma-mantigi 4 bölümünü uzaktan düzenle</span>
+                </button>
+                <button class="action-tile" type="button" data-jump="roles">
+                  <strong>🎖️ Rol Ver / Al</strong>
+                  <span>Üye ara ve rollerini tek tıkla yönet</span>
+                </button>
+                <button class="action-tile" id="quick-refresh-ticket" type="button">
+                  <strong>🎫 Destek Panelini Yenile</strong>
+                  <span>#destek-ve-basvuru açılır menüsünü tazele</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Sistem & Görsel Varlıkları</h3>
+                <span class="mono muted" id="overview-uptime">—</span>
+              </div>
+              <div id="overview-assets" class="stack-sm"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2) DUYURU & MESAJ GÖNDER -->
+        <section id="tab-announce" class="tab-panel">
+          <div class="announce-layout">
+            <form id="announce-form" class="card stack-md" novalidate>
+              <div class="card-head">
+                <h3>Uzaktan Duyuru / Kanal Mesajı</h3>
+                <span class="muted">Canlı Discord gönderimi</span>
+              </div>
+
+              <div class="quick-pills" id="announce-quick-channels"></div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ann-channel">Hedef Kanal</label>
+                  <select id="ann-channel" name="channelId" class="select" required></select>
+                </div>
+                <div class="field">
+                  <label for="ann-mode">Mesaj Türü</label>
+                  <select id="ann-mode" name="mode" class="select">
+                    <option value="embed">Embed Kartı (Kurumsal Duyuru)</option>
+                    <option value="plain">Düz Sohbet Mesajı</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="ann-embed-fields" class="stack-md">
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="ann-title">Başlık</label>
+                    <input id="ann-title" name="title" type="text" maxlength="256" placeholder="Örn: 📯 Yarlıg — Hafta Sonu Ortak Operasyonu" />
+                  </div>
+                  <div class="field">
+                    <label for="ann-color">Kart Rengi</label>
+                    <div class="color-row">
+                      <input id="ann-color" name="color" type="color" value="#C9A227" />
+                      <div class="swatches">
+                        <button type="button" class="swatch" data-color="#C9A227" title="Keneş Altını"></button>
+                        <button type="button" class="swatch" data-color="#E30A17" title="Kırmızı"></button>
+                        <button type="button" class="swatch" data-color="#2ECC71" title="Zümrüt"></button>
+                        <button type="button" class="swatch" data-color="#3498DB" title="Mavi"></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ann-content">Mesaj Metni</label>
+                <textarea id="ann-content" name="content" rows="7" maxlength="4000" placeholder="Duyuru veya mesaj içeriğinizi yazın… (**kalın**, *italik*, `kod` desteklenir)" required></textarea>
+                <div class="field-foot">
+                  <span id="ann-content-error" class="field-error"></span>
+                  <span id="ann-char-count" class="mono muted">0 / 4000</span>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ann-ping">Etiketleme (Bildirim)</label>
+                  <select id="ann-ping" name="pingMode" class="select">
+                    <option value="none">Etiket Yok (Sessiz)</option>
+                    <option value="everyone">@everyone (Tüm Sunucu)</option>
+                    <option value="here">@here (Çevrimiçi Üyeler)</option>
+                    <option value="role">Belirli Bir Rolü Etiketle</option>
+                  </select>
+                </div>
+                <div class="field hidden" id="ann-ping-role-wrap">
+                  <label for="ann-ping-role">Etiketlenecek Rol</label>
+                  <select id="ann-ping-role" name="pingRoleId" class="select"></select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ann-image">Afiş / Görsel Yükle (İsteğe Bağlı)</label>
+                  <input id="ann-image" name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+                </div>
+                <div class="field">
+                  <label for="ann-video">Video Ekle (.mp4 / .mov / .webm)</label>
+                  <input id="ann-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" />
+                </div>
+              </div>
+
+              <div class="grid-2" id="ann-asset-row">
+                <div class="field">
+                  <label for="ann-local-asset">Veya assets/ Klasöründen Görsel</label>
+                  <select id="ann-local-asset" name="localAssetName" class="select">
+                    <option value="">Seçilmedi</option>
+                  </select>
+                </div>
+                <div class="checks-col">
+                  <label class="check"><input id="ann-logo" type="checkbox" checked /> Keneş logosunu sağ üste ekle</label>
+                  <label class="check"><input id="ann-banner" type="checkbox" /> Görsel yoksa varsayılan afişi ekle</label>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button id="ann-submit" type="submit" class="btn btn-primary">Kanala Yayınla</button>
+                <button id="ann-reset" type="button" class="btn btn-ghost">Formu Temizle</button>
+              </div>
+            </form>
+
+            <!-- Canlı Discord Önizleme (Signature Element) -->
+            <aside class="card preview-pane">
+              <div class="card-head">
+                <h3>Canlı Discord Önizleme</h3>
+                <span id="prev-channel" class="mono muted">#kanal</span>
+              </div>
+              <div class="dc-canvas">
+                <div class="dc-msg">
+                  <div class="dc-avatar" id="prev-avatar">⚔️</div>
+                  <div class="dc-body">
+                    <div class="dc-header">
+                      <span class="dc-username" id="prev-bot-name">Keneş Yönetim</span>
+                      <span class="dc-badge">UYG</span>
+                      <span class="dc-time">Bugün şimdi</span>
+                    </div>
+                    <div id="prev-ping" class="dc-ping hidden"></div>
+                    <div id="prev-plain" class="dc-plain hidden"></div>
+                    <div id="prev-embed" class="dc-embed">
+                      <div id="prev-embed-title" class="dc-embed-title">Başlık önizlemesi</div>
+                      <div id="prev-embed-desc" class="dc-embed-desc">Mesaj metniniz burada canlı olarak görünür…</div>
+                      <img id="prev-embed-img" class="dc-embed-img hidden" alt="Görsel önizleme" />
+                      <div class="dc-embed-footer">Squad Türk Keneşi • Türk Squad Sunucuları Birliği</div>
+                    </div>
+                    <div id="prev-video-chip" class="dc-video-chip hidden"></div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- 3) METİNLERİ DÜZENLE -->
+        <section id="tab-texts" class="tab-panel">
+          <div class="subtabs">
+            <button class="subtab active" type="button" data-subtab="charter">📜 Keneş Tüzüğü</button>
+            <button class="subtab" type="button" data-subtab="principles">⚖️ İlkeler & Çalışma Mantığı</button>
+            <button class="subtab" type="button" data-subtab="editmsg">✏️ Mevcut Bot Mesajını Düzenle</button>
+          </div>
+
+          <!-- Alt Sekme A: Tüzük -->
+          <div id="subtab-charter" class="subtab-panel active">
+            <form id="charter-form" class="card stack-md" novalidate>
+              <div class="card-head">
+                <h3>#kenes-tuzugu-bitig Düzenleyici</h3>
+                <span id="charter-badge" class="tag">Standart</span>
+              </div>
+              <div class="field">
+                <label for="charter-title">Tüzük Başlığı</label>
+                <input id="charter-title" type="text" maxlength="200" required />
+              </div>
+              <div class="field">
+                <label for="charter-body">Özel Tüzük Metni <span class="muted">(Boş bırakırsanız standart yapı yeni başlıkla korunur)</span></label>
+                <textarea id="charter-body" rows="12" maxlength="4000" placeholder="Özel metin girmek isterseniz buraya yazın…"></textarea>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Kaydet & Kanalda Yayınla</button>
+                <button id="charter-reset-btn" type="button" class="btn btn-secondary">Varsayılan Tüzüğe Sıfırla</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Alt Sekme B: İlkeler & Çalışma Mantığı -->
+          <div id="subtab-principles" class="subtab-panel">
+            <div class="card stack-md">
+              <div class="card-head">
+                <div>
+                  <h3>#ilkeler-ve-calisma-mantigi Bölüm Düzenleyici</h3>
+                  <p class="muted">Her bölüm kanalda ayrı bir embed kartı olarak yayınlanır (Discord 6000 karakter sınırı dostu).</p>
+                </div>
+                <div class="row-gap">
+                  <button id="principles-add-btn" type="button" class="btn btn-secondary btn-sm">+ Bölüm Ekle</button>
+                  <button id="principles-reset-btn" type="button" class="btn btn-ghost btn-sm">Varsayılana Sıfırla</button>
+                </div>
+              </div>
+              <div id="principles-list" class="stack-md"></div>
+              <div class="form-actions">
+                <button id="principles-save-btn" type="button" class="btn btn-primary">Tüm Bölümleri Kaydet & Yayınla</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Alt Sekme C: Mevcut Bot Mesajını Düzenle -->
+          <div id="subtab-editmsg" class="subtab-panel">
+            <div class="two-col">
+              <div class="card stack-md">
+                <div class="card-head">
+                  <h3>Botun Mesajlarını Seç</h3>
+                </div>
+                <div class="field">
+                  <label for="editmsg-channel">Kanal Seçin</label>
+                  <select id="editmsg-channel" class="select"></select>
+                </div>
+                <div id="editmsg-list" class="msg-list"></div>
+              </div>
+
+              <form id="editmsg-form" class="card stack-md" novalidate>
+                <div class="card-head">
+                  <h3>Seçili Mesajı Canlı Düzenle</h3>
+                  <span id="editmsg-id-label" class="mono muted">Mesaj seçilmedi</span>
+                </div>
+                <input id="editmsg-id" type="hidden" />
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="editmsg-mode">Düzenleme Modu</label>
+                    <select id="editmsg-mode" class="select">
+                      <option value="embed">Embed Kartı</option>
+                      <option value="plain">Düz Metin</option>
+                    </select>
+                  </div>
+                  <div class="field" id="editmsg-color-wrap">
+                    <label for="editmsg-color">Kart Rengi</label>
+                    <input id="editmsg-color" type="color" value="#C9A227" />
+                  </div>
+                </div>
+                <div class="field" id="editmsg-title-wrap">
+                  <label for="editmsg-title">Embed Başlığı</label>
+                  <input id="editmsg-title" type="text" maxlength="256" />
+                </div>
+                <div class="field">
+                  <label for="editmsg-content">Yeni Metin</label>
+                  <textarea id="editmsg-content" rows="10" maxlength="4000" required></textarea>
+                </div>
+                <div class="form-actions">
+                  <button id="editmsg-submit" type="submit" class="btn btn-primary" disabled>Mesajı Canlı Güncelle</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4) ROLLER & ÜYELER -->
+        <section id="tab-roles" class="tab-panel">
+          <div class="two-col roles-layout">
+            <!-- Üye Rol Atama -->
+            <div class="card stack-md">
+              <div class="card-head">
+                <h3>Üyelere Uzaktan Rol Ver / Al</h3>
+                <span id="members-count" class="mono muted">0 üye</span>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="member-search">Üye Ara (Ad, kullanıcı adı veya ID)</label>
+                  <input id="member-search" type="search" placeholder="Örn: ahmet veya 123456…" />
+                </div>
+                <div class="field">
+                  <label for="member-role-filter">Role Göre Filtrele</label>
+                  <select id="member-role-filter" class="select">
+                    <option value="">Tüm Üyeler</option>
+                  </select>
+                </div>
+              </div>
+              <div id="members-list" class="members-list"></div>
+            </div>
+
+            <!-- Rol Listesi & Düzenleme -->
+            <div class="card stack-md">
+              <div class="card-head">
+                <h3>Sunucu Rolleri</h3>
+                <span class="muted">Ad, renk ve görünüm ayarları</span>
+              </div>
+              <div id="roles-list" class="roles-list"></div>
+
+              <form id="role-edit-form" class="role-editor hidden stack-sm" novalidate>
+                <div class="card-head">
+                  <h4 id="role-edit-heading">Rolü Düzenle</h4>
+                  <button id="role-edit-close" type="button" class="icon-btn" aria-label="Kapat">✕</button>
+                </div>
+                <input id="role-edit-id" type="hidden" />
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="role-edit-name">Rol Adı</label>
+                    <input id="role-edit-name" type="text" maxlength="100" required />
+                  </div>
+                  <div class="field">
+                    <label for="role-edit-color">Renk</label>
+                    <input id="role-edit-color" type="color" value="#D4A73A" />
+                  </div>
+                </div>
+                <div class="row-gap">
+                  <label class="check"><input id="role-edit-hoist" type="checkbox" /> Üye listesinde ayrı göster</label>
+                  <label class="check"><input id="role-edit-mention" type="checkbox" /> Etiketlenebilir</label>
+                </div>
+                <p class="muted micro-note">Güvenlik kuralı: Panel üzerinden hiçbir role Yönetici, Kanal/Rol/Sunucu Yönetme yetkisi verilemez.</p>
+                <button type="submit" class="btn btn-primary btn-sm">Rolü Güncelle</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5) ORTAK BAN, TICKET & OYLAMA -->
+        <section id="tab-records" class="tab-panel">
+          <div class="subtabs">
+            <button class="subtab active" type="button" data-subtab="bans">🔨 Ortak Ban Listesi</button>
+            <button class="subtab" type="button" data-subtab="tickets">🎫 Destek Talepleri</button>
+            <button class="subtab" type="button" data-subtab="proposals">🗳️ 5/5 Oylamalar</button>
+          </div>
+
+          <!-- Banlar -->
+          <div id="subtab-bans" class="subtab-panel active">
+            <div class="two-col">
+              <form id="ban-form" class="card stack-sm" novalidate>
+                <div class="card-head">
+                  <h3>Yeni Ortak Ban Yayınla</h3>
+                  <span class="muted">#halka-acik-ban-listesi</span>
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="ban-player">Oyuncu Adı</label>
+                    <input id="ban-player" name="playerName" type="text" maxlength="64" required />
+                  </div>
+                  <div class="field">
+                    <label for="ban-steam">SteamID64</label>
+                    <input id="ban-steam" name="steamId64" type="text" class="mono" maxlength="17" placeholder="7656119xxxxxxxxxx" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ban-reason">Ban Sebebi</label>
+                  <textarea id="ban-reason" name="reason" rows="3" maxlength="1000" required></textarea>
+                </div>
+                <div class="field">
+                  <label for="ban-evidence">Kanıt Bağlantısı (https://...)</label>
+                  <input id="ban-evidence" name="evidenceUrl" type="url" maxlength="500" placeholder="https://..." required />
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="ban-image">Kanıt Görseli (Opsiyonel)</label>
+                    <input id="ban-image" name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+                  </div>
+                  <div class="field">
+                    <label for="ban-video">Kanıt Videosu (Opsiyonel)</label>
+                    <input id="ban-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-danger">Ortak Ban Yayınla</button>
+              </form>
+
+              <div class="card stack-sm">
+                <div class="card-head">
+                  <h3>Kayıtlı Ortak Banlar</h3>
+                  <span id="bans-count" class="mono muted">0</span>
+                </div>
+                <div id="bans-list" class="records-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ticketlar -->
+          <div id="subtab-tickets" class="subtab-panel">
+            <div class="card stack-sm">
+              <div class="card-head">
+                <h3>Destek Talepleri & Memnuniyet Puanları</h3>
+                <span id="tickets-count" class="mono muted">0</span>
+              </div>
+              <div id="tickets-list" class="records-list"></div>
+            </div>
+          </div>
+
+          <!-- 5/5 Oylamalar -->
+          <div id="subtab-proposals" class="subtab-panel">
+            <div class="card stack-sm">
+              <div class="card-head">
+                <h3>Kurucu Sunucular Heyeti — 5/5 Öneri Kayıtları</h3>
+                <span id="proposals-count" class="mono muted">0</span>
+              </div>
+              <div id="proposals-list" class="records-list"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Bildirim Alanı -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
