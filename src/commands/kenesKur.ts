@@ -8,7 +8,7 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import { COLORS, KENES } from '../config/kenesData';
+import { COLORS, getProtectedChannelIds, KENES } from '../config/kenesData';
 import { isSetupRunning, runKenesSetup } from '../services/setupService';
 import { kenesEmbed } from '../utils/embeds';
 import { createLogger } from '../utils/logger';
@@ -38,15 +38,23 @@ export const kenesKurCommand: SlashCommand = {
       return;
     }
 
+    const protectedIds = getProtectedChannelIds();
+    const protectedInGuild = [...protectedIds]
+      .map((id) => interaction.guild.channels.cache.get(id))
+      .filter((c) => c !== undefined);
+
     const warn = kenesEmbed(COLORS.danger)
       .setTitle('⚠️ Keneş Kurulum Onayı')
       .setDescription(
         [
           `**Mevcut kanallar ve roller sıfırlanıp ${KENES.shortName} sunucu mimarisi kurulacak, onaylıyor musunuz?**`,
           '',
-          '• Tüm kanallar ve kategoriler **silinecek**.',
+          '• Korunan kanallar hariç tüm kanallar ve kategoriler **silinecek**.',
           '• Botun rolünün altındaki tüm roller **silinecek** (entegrasyon rolleri korunur).',
           '• Roller, kategoriler, kanallar ve izinler otomatik oluşturulacak; tüzük ve destek paneli gönderilecek.',
+          ...(protectedInGuild.length
+            ? ['', `🛡️ **Korunan Kanallar (kesinlikle dokunulmayacak):** ${protectedInGuild.map((c) => `<#${c.id}>`).join(', ')}`]
+            : []),
           '',
           'Bu işlem **geri alınamaz**. 60 saniye içinde onay vermezseniz işlem iptal edilir.',
         ].join('\n'),
@@ -92,6 +100,9 @@ export const kenesKurCommand: SlashCommand = {
           { name: 'Oluşturulan', value: `${report.createdChannels} kanal/kategori • ${report.createdRoles} rol`, inline: true },
           { name: 'Süre', value: `${(report.durationMs / 1000).toFixed(1)} sn`, inline: true },
         );
+      if (report.protectedChannels.length) {
+        summary.addFields({ name: '🛡️ Korunan Kanallar (dokunulmadı)', value: report.protectedChannels.join('\n').slice(0, 1024) });
+      }
       if (report.skippedRoles.length)
         summary.addFields({ name: 'Silinemeyen roller (bot rolünün üstünde)', value: report.skippedRoles.slice(0, 20).join(', ').slice(0, 1024) });
       if (report.failedChannelDeletes.length)

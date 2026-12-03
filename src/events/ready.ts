@@ -26,15 +26,25 @@ export function registerReadyEvent(client: Client): void {
       log.info('assets/ klasörü şu an boş; bot görselsiz olarak sorunsuz çalışmaya devam ediyor.');
     }
 
-    // İsteniyorsa açılışta slash komutlarını otomatik senkronize et
+    // İsteniyorsa açılışta botun bulunduğu tüm sunuculara slash komutlarını anında senkronize et
     if (process.env.AUTO_DEPLOY_COMMANDS === 'true') {
       const token = process.env.DISCORD_TOKEN?.trim();
       const clientId = process.env.CLIENT_ID?.trim() || readyClient.user.id;
-      const guildId = process.env.GUILD_ID?.trim() || undefined;
+      const configuredGuildId = process.env.GUILD_ID?.trim() || undefined;
       if (token) {
-        await deployCommands({ token, clientId, guildId }).catch((err) =>
-          log.warn('Açılışta otomatik komut kaydı başarısız oldu; `npm run deploy` ile deneyin.', err),
-        );
+        const guildIds = new Set<string>(readyClient.guilds.cache.keys());
+        if (configuredGuildId) guildIds.add(configuredGuildId);
+        if (guildIds.size > 0) {
+          for (const guildId of guildIds) {
+            await deployCommands({ token, clientId, guildId }).catch((err) =>
+              log.warn(`Sunucu (${guildId}) için otomatik komut kaydı başarısız oldu.`, err),
+            );
+          }
+        } else {
+          await deployCommands({ token, clientId }).catch((err) =>
+            log.warn('Global komut kaydı başarısız oldu; `npm run deploy` ile deneyin.', err),
+          );
+        }
       }
     }
   });

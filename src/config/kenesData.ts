@@ -19,6 +19,25 @@ export const KENES = {
   footer: 'Squad Türk Keneşi • Türk Squad Sunucuları Birliği',
 } as const;
 
+/**
+ * /kenes-kur sırasında KESİNLİKLE silinmeyecek ve dokunulmayacak korunan kanal ID'leri.
+ * İsteğe bağlı olarak .env içindeki PROTECTED_CHANNEL_IDS (virgülle ayrılmış) ile genişletilebilir.
+ */
+export const PROTECTED_CHANNEL_IDS: readonly string[] = [
+  '1473634721220136970',
+  '1473625863382630400',
+];
+
+export function getProtectedChannelIds(): Set<string> {
+  const ids = new Set<string>(PROTECTED_CHANNEL_IDS);
+  const extra = process.env.PROTECTED_CHANNEL_IDS?.split(',') ?? [];
+  for (const raw of extra) {
+    const clean = raw.trim();
+    if (/^\d+$/.test(clean)) ids.add(clean);
+  }
+  return ids;
+}
+
 export const COLORS = {
   brand: 0xc9a227, // Keneş altını
   danger: 0xe30a17, // Türk kırmızısı

@@ -17,6 +17,7 @@ import {
 import {
   CATEGORY_DEFS,
   EVERYONE_BASE_PERMISSIONS,
+  getProtectedChannelIds,
   KENES,
   ROLE_DEFS,
   type CategoryKey,
@@ -34,6 +35,7 @@ const log = createLogger('setup');
 
 export interface SetupReport {
   deletedChannels: number;
+  protectedChannels: string[];
   failedChannelDeletes: string[];
   deletedRoles: number;
   skippedRoles: string[];
@@ -59,6 +61,7 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
   const started = Date.now();
   const report: SetupReport = {
     deletedChannels: 0,
+    protectedChannels: [],
     failedChannelDeletes: [],
     deletedRoles: 0,
     skippedRoles: [],
@@ -74,13 +77,32 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
     const me = await guild.members.fetchMe();
     const reason = `${KENES.shortName} kurulumu — başlatan: ${executorId}`;
 
-    /* 1) Kanalları temizle -------------------------------------------- */
-    await progress('🧹 Mevcut kanallar ve kategoriler temizleniyor…');
+    /* 1) Kanalları temizle (korunan kanallara KESİNLİKLE dokunma) ----- */
+    await progress('🧹 Mevcut kanallar ve kategoriler temizleniyor (korunan kanallar korunuyor)…');
+    const protectedIds = getProtectedChannelIds();
     const channels = await guild.channels.fetch();
-    const ordered = [...channels.values()]
-      .filter((c): c is NonThreadGuildBasedChannel => c !== null)
-      .sort((a, b) => Number(a.type === ChannelType.GuildCategory) - Number(b.type === ChannelType.GuildCategory));
+    const allChannels = [...channels.values()].filter((c): c is NonThreadGuildBasedChannel => c !== null);
+
+    // Korunan bir kanal bir kategorinin altındaysa o kategoriye de dokunulmaz (izin/yapı bozulmasın).
+    const protectedParentIds = new Set<string>();
+    for (const ch of allChannels) {
+      if (protectedIds.has(ch.id) && ch.parentId) protectedParentIds.add(ch.parentId);
+    }
+
+    const ordered = allChannels.sort(
+      (a, b) => Number(a.type === ChannelType.GuildCategory) - Number(b.type === ChannelType.GuildCategory),
+    );
     for (const channel of ordered) {
+      if (protectedIds.has(channel.id)) {
+        report.protectedChannels.push(`<#${channel.id}> (\`${channel.name}\`)`);
+        log.info(`Korunan kanal atlandı (dokunulmadı): #${channel.name} (${channel.id})`);
+        continue;
+      }
+      if (protectedParentIds.has(channel.id)) {
+        report.protectedChannels.push(`📁 \`${channel.name}\` (korunan kanalın kategorisi)`);
+        log.info(`Korunan kanal kategorisi atlandı: ${channel.name} (${channel.id})`);
+        continue;
+      }
       try {
         await channel.delete(reason);
         report.deletedChannels++;
