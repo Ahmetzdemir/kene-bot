@@ -290,6 +290,7 @@ export type CategoryKey =
 
 export type ChannelKey =
   | 'tuzuk'
+  | 'ilkeler'
   | 'duyuru'
   | 'banListesi'
   | 'takvim'
@@ -342,6 +343,7 @@ export const CATEGORY_DEFS: readonly CategoryDef[] = [
     access: 'announce',
     channels: [
       { key: 'tuzuk', name: 'kenes-tuzugu-bitig', type: 'text', topic: '📜 Bitig (Yazıt / Belge): Keneş Tüzüğü özeti. Salt okunur.' },
+      { key: 'ilkeler', name: 'ilkeler-ve-calisma-mantigi', type: 'text', topic: '⚖️ Squad Türk Keneşi — Yönetim Yapısı, 7 Çalışma Alanı, 5/5 Çalışma Mantığı ve Topluluk Tüzüğü. Salt okunur.' },
       { key: 'duyuru', name: 'yarlig-ve-duyurular', type: 'text', topic: '📯 Yarlıg (Resmî Duyuru): Keneş kararları ve duyuruları.' },
       { key: 'banListesi', name: 'halka-acik-ban-listesi', type: 'text', topic: '🔨 5 kurucu sunucuda kalıcı banlanan oyuncuların şeffaf listesi. Sorgu için /ban-sorgula.' },
       { key: 'takvim', name: 'etkinlik-ve-toy-takvimi', type: 'text', topic: '🗓️ Etkinlikler ve Toy (Meclis) toplantı takvimi.', writers: ['planlama', 'area_klanlar'] },

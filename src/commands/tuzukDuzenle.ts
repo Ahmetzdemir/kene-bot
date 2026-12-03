@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  ChannelType,
   InteractionContextType,
   MessageFlags,
   ModalBuilder,
@@ -12,14 +13,64 @@ import {
 import { configRepository } from '../database/configRepository';
 import {
   buildCharterMessage,
+  buildPrinciplesMessages,
   CHARTER_BODY_KEY,
   CHARTER_TITLE_KEY,
   DEFAULT_CHARTER_TITLE,
   type CharterBuildOptions,
 } from '../services/contentBuilders';
 import { isImageAttachment, MAX_IMAGE_BYTES } from '../utils/assetLoader';
-import { getTextChannel } from '../utils/guildResolver';
+import { channelConfigKey, getCategory, getTextChannel } from '../utils/guildResolver';
+import { categoryOverwrites, contextFromGuild } from '../utils/permissions';
 import type { SlashCommand } from './types';
+
+/**
+ * #ilkeler-ve-calisma-mantigi kanalını (yoksa 📜 KENEŞ BİLGİLENDİRME & DUYURU altında
+ * salt okunur olarak oluşturup) 4 bölümlük tam resmi metinle yeniler.
+ */
+export async function refreshPrinciplesInChannel(
+  guild: Guild,
+  botUserId: string,
+): Promise<{ ok: true; url: string; created: boolean } | { ok: false; error: string }> {
+  let channel = getTextChannel(guild, 'ilkeler');
+  let created = false;
+
+  if (!channel) {
+    try {
+      const infoCategory = getCategory(guild, 'cat_bilgi');
+      const me = await guild.members.fetchMe();
+      channel = await guild.channels.create({
+        name: 'ilkeler-ve-calisma-mantigi',
+        type: ChannelType.GuildText,
+        parent: infoCategory?.id,
+        position: 1,
+        topic: '⚖️ Squad Türk Keneşi — Yönetim Yapısı, 7 Çalışma Alanı, 5/5 Çalışma Mantığı ve Topluluk Tüzüğü. Salt okunur.',
+        permissionOverwrites: categoryOverwrites(contextFromGuild(guild, me.id), 'announce'),
+        reason: 'Squad Türk Keneşi — İlkeler ve Çalışma Mantığı kanalı',
+      });
+      configRepository.set(guild.id, channelConfigKey('ilkeler'), channel.id);
+      created = true;
+    } catch {
+      return { ok: false, error: '`#ilkeler-ve-calisma-mantigi` kanalı oluşturulamadı (kanal izinlerini kontrol edin).' };
+    }
+  }
+
+  try {
+    const recent = await channel.messages.fetch({ limit: 30 }).catch(() => null);
+    for (const msg of recent?.filter((m) => m.author.id === botUserId).values() ?? []) {
+      await msg.delete().catch(() => undefined);
+    }
+
+    let firstUrl = channel.url;
+    for (const [i, payload] of buildPrinciplesMessages().entries()) {
+      const sent = await channel.send(payload);
+      if (i === 0) firstUrl = sent.url;
+    }
+    return { ok: true, url: firstUrl, created };
+  } catch {
+    return { ok: false, error: 'İlkeler ve çalışma mantığı metni gönderilemedi (kanal izinlerini kontrol edin).' };
+  }
+}
 
 /** #kenes-tuzugu-bitig kanalındaki eski bot tüzük mesajını yeniler ve sabitler. */
 export async function refreshCharterInChannel(
@@ -69,6 +120,11 @@ export const tuzukDuzenleCommand: SlashCommand = {
     )
     .addSubcommand((sc) =>
       sc.setName('sifirla').setDescription('Özel düzenlemeleri temizleyip varsayılan Keneş Tüzüğü (Bitig) metnine döner.'),
+    )
+    .addSubcommand((sc) =>
+      sc
+        .setName('ilkeler-yenile')
+        .setDescription('#ilkeler-ve-calisma-mantigi kanalını (yoksa oluşturur) 4 bölümlük tam tüzükle yeniler.'),
     ),
   policy: { access: 'baskan', commandRoomOnly: true },
 
@@ -129,6 +185,17 @@ export const tuzukDuzenleCommand: SlashCommand = {
       configRepository.clearPrefix(interaction.guildId, 'charter:');
       const res = await refreshCharterInChannel(interaction.guild, interaction.client.user.id);
       await interaction.editReply(res.ok ? `✅ Varsayılan Keneş Tüzüğü (Bitig) yeniden yayınlandı: ${res.url}` : `❌ ${res.error}`);
+      return;
+    }
+
+    if (sub === 'ilkeler-yenile') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const res = await refreshPrinciplesInChannel(interaction.guild, interaction.client.user.id);
+      await interaction.editReply(
+        res.ok
+          ? `✅ \`#ilkeler-ve-calisma-mantigi\` ${res.created ? 'oluşturuldu ve ' : ''}4 bölümlük tam metin yayınlandı: ${res.url}`
+          : `❌ ${res.error}`,
+      );
     }
   },
 };

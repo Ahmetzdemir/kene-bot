@@ -29,7 +29,7 @@ import { ticketRepository } from '../database/ticketRepository';
 import { channelConfigKey, roleConfigKey } from '../utils/guildResolver';
 import { createLogger } from '../utils/logger';
 import { categoryOverwrites, channelOverwrites, sanitizeRolePermissions, type PermissionContext } from '../utils/permissions';
-import { buildCharterMessage, buildCommandRoomGuide, buildTicketPanel } from './contentBuilders';
+import { buildCharterMessage, buildCommandRoomGuide, buildPrinciplesMessages, buildTicketPanel } from './contentBuilders';
 
 const log = createLogger('setup');
 
@@ -233,6 +233,12 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
       const charter = await charterChannel.send(buildCharterMessage(guild));
       await charter.pin(reason).catch(() => report.warnings.push('Tüzük mesajı sabitlenemedi.'));
       report.charterChannelId = charterChannel.id;
+    }
+    const principlesChannel = textChannels.get('ilkeler');
+    if (principlesChannel) {
+      for (const payload of buildPrinciplesMessages()) {
+        await principlesChannel.send(payload);
+      }
     }
     const panelChannel = textChannels.get('destekPanel');
     if (panelChannel) await panelChannel.send(buildTicketPanel());

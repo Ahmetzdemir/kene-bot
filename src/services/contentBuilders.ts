@@ -152,6 +152,204 @@ export function buildCharterMessage(guild: Guild, options: CharterBuildOptions =
   return { embeds: [main, ...founderEmbeds], files: bundle.files };
 }
 
+/**
+ * #ilkeler-ve-calisma-mantigi kanalına gönderilen 4 bölümlük tam resmi
+ * Yönetim Yapısı, Çalışma Grupları, 5/5 Çalışma Mantığı ve Topluluk Tüzüğü.
+ * Discord'un mesaj başına 6.000 karakter embed sınırını aşmamak için 4 mesaj halinde döner.
+ */
+export function buildPrinciplesMessages(): MessagePayload[] {
+  const b1 = new AssetBundle();
+  const embed1 = kenesEmbed(COLORS.brand)
+    .setTitle('🏛️ TÜRK SQUAD SUNUCULARI BİRLİĞİ — YÖNETİM YAPISI (BÖLÜM 1)')
+    .setDescription(
+      [
+        '**SQUAD TÜRK KENEŞİ — YÖNETİM YAPISI, ÇALIŞMA GRUPLARI VE TOPLULUK TÜZÜĞÜ**',
+        'Kurucu Sunucular Heyeti: **Çay Bahçesi • OG • ALTAI • COTA • HARP**',
+        '',
+        '**BÖLÜM 1: YÖNETİM YAPISI — TAM MUTABAKATA (5/5) DAYALI BAŞKANLIK MODELİ**',
+        'Squad Türk Keneşi bir devlet veya sunucuların üzerinde buyruk veren bir üst makam değil; Türk Squad topluluğunda ortak etkinlikler düzenlemek ve topluluğa zarar veren kişilere karşı ortak hareket etmek için kurulmuş bir dayanışma platformudur. Hiçbir sunucuya istemediği bir kararın dayatılmaması için tüm kararlarda **5/5 tam oy birliği** esastır:',
+      ].join('\n'),
+    )
+    .addFields(
+      {
+        name: '1. Keneş Başkanı (Koordinasyon ve Öneri Sorumlusu)',
+        value: [
+          '• **Yapısı:** Meclis ve klanların oyuyla (seçimle) belirlenir.',
+          '• **Görev ve Onay Kuralı:** Topluluk projelerini organize eder, yönetim ekibini (koordinatörleri) oluşturur ve sunuculara karar/etkinlik önerileri sunar. Tek başına karar alamaz; tüm önerileri **5/5 onay şartına** tabidir.',
+        ].join('\n'),
+      },
+      {
+        name: '2. Kurucu Sunucular Heyeti (5 Sunucu Yönetimi)',
+        value: [
+          "• **Yapısı:** Çay Bahçesi, OG, ALTAI, COTA ve HARP sunucularının 1'er baş yöneticisi (5 yetkili).",
+          '• **Görev ve Onay Kuralı:**',
+          '  - Seçilen Başkanı onaylar.',
+          '  - Rutin etkinlikler dahil Keneş çatısı altında alınacak her karar ve ekip ataması için **5/5 tam oy birliği** şarttır.',
+          '  - **1 sunucu dahi veto ederse** o karar Keneş adına alınmaz ve uygulanmaz.',
+        ].join('\n'),
+      },
+      {
+        name: '3. Keneş Yönetim Ekibi (7 Alan Sorumlusu)',
+        value: [
+          "• **Yapısı:** Başkan tarafından 7 çalışma alanına 1'er sorumlu olarak önerilen ekip üyeleri.",
+          '• **Görev ve Onay Kuralı:** Ekibe girecek her ismin 5 sunucu yöneticisinin tamamı (**5/5 oy birliği**) tarafından onaylanması zorunludur. Tek bir yönetici bile onaylamazsa Başkan o ismi değiştirmekle yükümlüdür.',
+        ].join('\n'),
+      },
+      {
+        name: '4. Keneş Topluluk Meclisi (İstişare ve Seçim Tabanı)',
+        value: [
+          "• **Yapısı:** Üye sunucuların 3'er temsilcisi + Katılımcı Klan Temsilcileri.",
+          "• **Görev ve Onay Kuralı:** Keneş Başkanı'nı seçimle belirler, oyunculardan ve klanlardan gelen etkinlik/turnuva fikirlerini öneri olarak Başkan'a ve Heyet'e iletir.",
+        ].join('\n'),
+      },
+    )
+    .setTimestamp(null);
+  const logo1 = b1.use('kenesLogo');
+  if (logo1) embed1.setThumbnail(logo1);
+
+  const embed2 = kenesEmbed(COLORS.info)
+    .setTitle('🧭 BÖLÜM 2: KENEŞ YÖNETİM EKİBİ (7 ÇALIŞMA ALANI) VE PLANLAMA GRUBU')
+    .setDescription(
+      "Keneş Başkanı, topluluk faaliyetlerini yürütmek üzere aşağıdaki 7 çalışma alanına (5 sunucu yöneticisinin 5/5 oy birliğiyle onaylayacağı) 1'er Alan Sorumlusu atar; ayrıca etkinlik takvimini düzenleyen Planlama Ekibi oluşturulur:",
+    )
+    .addFields(
+      {
+        name: '1. E-Spor, Turnuva ve Millî Takım Koordinatörlüğü',
+        value:
+          'Türk Squad topluluğunun uluslararası maçlarda temsili, Türkiye Squad Millî Takımı kadro organizasyonları, hazırlık maçları ve uluslararası e-spor turnuvalarına katılım süreçlerini yürütür.',
+      },
+      {
+        name: '2. OWI ve Yabancı Topluluklar İletişim Sorumluluğu',
+        value:
+          '5 sunucuyu ve Türk Squad topluluğunu temsilen oyunun yapımcısı Offworld Industries (OWI) ile iletişim kurar; etkinlik destekleri, lisans bilgilendirmeleri ve yabancı Squad topluluklarıyla ortak maç temaslarını yürütür.',
+      },
+      {
+        name: '3. Ortak Yazılım ve Geliştirici (Dev-Hub) Koordinatörlüğü',
+        value:
+          '5 sunucunun kendi developer (yazılımcı) ekiplerini bir araya getirir. Türk Squad topluluğu için ortak Discord botları, ban/RCON senkronizasyon araçları, turnuva istatistik sistemleri ve faydalı topluluk araçları geliştirir.',
+      },
+      {
+        name: '4. Klanlar ve Ortak Etkinlik Koordinatörlüğü',
+        value:
+          "Keneş'e katılan tüm Türk Squad klanları arasındaki iletişimi, ortak operasyonları, klan savaşlarını, maç takvimini ve klanlar arası iş birliğini sağlar.",
+      },
+      {
+        name: '5. Eğitim ve Yeni Oyuncu Rehberlik Koordinatörlüğü',
+        value:
+          "Squad'a yeni başlayan Türk oyuncuların oyuna alışması, temel mekanikler, manga liderliği (SL) eğitimleri, rehber içerikler ve topluluk içi eğitim etkinliklerini düzenler.",
+      },
+      {
+        name: '6. Sunucu Güvenliği ve DDoS Koruma Koordinatörlüğü',
+        value:
+          'DDoS saldırılarına karşı 5 sunucunun ortak teknik savunma bilgisini, saldırı uyarı paylaşımını ve ortak ban listesi altyapısını koordine eder.',
+      },
+      {
+        name: '7. Topluluk Kuralları ve Ortak Ban Takip Sorumluluğu',
+        value:
+          "Atatürk'e ve millî değerlere hakaret, hile, DDoS ve panelcilik gibi sunucularda yasaklama öngörülen durumlara dair kanıtları toplar ve 5 sunucuda ortak ban uygulanmasını takip eder.",
+      },
+      {
+        name: '🗓️ B. Keneş Planlama Ekibi (Takvim ve Organizasyon Grubu)',
+        value: [
+          "• **Yapısı:** Başkan'a ve 5 Sunucu Yöneticisine bağlı çalışan, klan ve sunucu temsilcilerinden oluşan organizasyon planlama grubudur.",
+          "• **Görev:** Keneş'in 60 günlük ve dönemlik etkinlik takvimini çıkarır, çalışma gruplarının projelerinin çakışmasını önler, büyük zirve ve turnuvaların tarihlerini planlar ve işleyişi takip eder.",
+        ].join('\n'),
+      },
+    )
+    .setTimestamp(null);
+
+  const embed3 = kenesEmbed(COLORS.warning)
+    .setTitle('⚖️ BÖLÜM 3: ÇALIŞMA MANTIĞI VE 5/5 TAM MUTABAKAT KURALI')
+    .setDescription(
+      "Keneş'in temel felsefesi; hiçbir sunucuya kendi iradesi dışında bir yük veya karar dayatmamaktır. Ya 5 sunucunun tamamının ortak rızasıyla tam birliktelik içinde adım atılır ya da Keneş çatısı altında o karar alınmaz:",
+    )
+    .addFields(
+      {
+        name: '1. Başkan Seçimi (4/5 Onay) ve Göreve Başlama',
+        value: [
+          "• **Seçim Usulü:** Genel Meclis'te yapılan oylamada adayların Keneş Başkanı seçilebilmesi için en az **4/5 çoğunluk** (veya seçim oylaması sonucu Heyet'in 4/5 onayı) aranır.",
+          '• **Görevin Kapsamı:** Seçilen Başkan sunucuların üzerinde bir patron değil, ortak etkinlikleri ve projeleri koordine eden ekip lideridir.',
+        ].join('\n'),
+      },
+      {
+        name: '2. Yönetim Ekibi Kurulumu (5/5 Tam Oy Birliği Şartı)',
+        value: [
+          '• **Eksiksiz Onay Kuralı:** Başkan, 7 çalışma alanı için belirlediği isimleri 5 Sunucu Yöneticisine sunar. Ekibe girecek her ismin 5 sunucu yöneticisinin tamamı (**5/5**) tarafından onaylanması şarttır.',
+          '• **Veto Halinde Değişiklik:** 1 sunucu yöneticisi dahi bir adaya onay vermezse, Başkan o ismi geri çeker ve 5 sunucunun da kabul edebileceği yeni bir isim önermekle yükümlüdür.',
+        ].join('\n'),
+      },
+      {
+        name: '3. Tüm Kararlarda ve Etkinliklerde 5/5 Mutlak Oy Birliği',
+        value: [
+          '• **Tek Veto Durdurma Kuralı (5/5):** Rutin etkinlikler, turnuvalar, kurallar ve yeni kararlar dahil Keneş çatısı altında alınacak her türlü kararda 5 sunucunun tamamının (**5/5**) onayı zorunludur. 1 sunucu dahi veto ederse o karar kilitlenir ve Keneş adına alınmaz.',
+          '• **Sunucu Özgürlüğü ve Keneş Dışı Uygulama Hakkı:** 1 sunucunun vetosu sebebiyle Keneş çatısı altında alınamayan bir kararı veya etkinliği kendi aralarında yapmak isteyen diğer sunucular, bunu Keneş mekanizması ve adı dışında kendi inisiyatifleriyle uygulamakta tamamen özgürdür. Böylece hiçbir sunucuya istemediği bir iş dayatılmaz.',
+        ].join('\n'),
+      },
+      {
+        name: '🛡️ TEMEL İLKE: YA TAM BİRLİKTELİK YA TAM ÖZGÜRLÜK',
+        value:
+          'Keneş çatısı altında 4/5 çoğunlukla hiçbir sunucuya dayatma yapılmaz. Karar 5/5 ile çıkarsa 5 sunucu da arkasında durur; 1 sunucu dahi veto ederse karar Keneş gündeminden düşer, isteyen sunucular kendi aralarında bağımsız olarak uygular.',
+      },
+    )
+    .setTimestamp(null);
+
+  const b4 = new AssetBundle();
+  const embed4 = kenesEmbed(COLORS.danger)
+    .setTitle('📜 BÖLÜM 4: SQUAD TÜRK KENEŞİ TOPLULUK TÜZÜĞÜ')
+    .setDescription('**KISIM I: DEĞİŞTİRİLEMEZ TEMEL İLKELER VE ORTAK YASAKLAR**')
+    .addFields(
+      {
+        name: 'Madde 1 — Kuruluş Amacı',
+        value:
+          "Türk Squad Sunucuları Birliği (Squad Türk Keneşi); Gazi Mustafa Kemal Atatürk'ün ilke ve inkılapları ışığında Türk Squad topluluğunu bir araya getirmek, ortak etkinlikler düzenlemek ve topluluğa zarar veren kişilere karşı ortak hareket etmek amacıyla kurulmuştur.",
+      },
+      {
+        name: 'Madde 2 — Sunucuların İç İşlerinde Tam Bağımsızlığı',
+        value:
+          'Keneş Başkanı, Yönetim Ekibi, Planlama Grubu veya diğer üye sunucular; üye 5 sunucunun (Çay Bahçesi, OG, ALTAI, COTA, HARP) kendi iç yönetimine, admin kadrosuna, oyun içi kurallarına, harita seçimine ve Discord düzenine kesinlikle müdahale edemez. Her sunucu kendi alanında tamamen bağımsızdır.',
+      },
+      {
+        name: 'Madde 3 — Sunucularda Ortak Yasaklama (Kalıcı Ban) Öngörülen Durumlar',
+        value: [
+          'Aşağıdaki davranışları sergileyen oyuncular, tüm üye sunucularda kalıcı olarak yasaklanır:',
+          "**a) Gazi Mustafa Kemal Atatürk'e ve Millî Değerlere Hakaret:** Gazi Mustafa Kemal Atatürk'e, silah arkadaşlarına, Millî Mücadele'ye, şehitlerimize, Türk bayrağına ve millî/manevî değerlere yönelik her türlü hakaret, küfür ve provokasyon.",
+          '**b) DDoS ve Teknik Saldırılar:** Türk Squad sunucularına veya topluluk altyapısına DDoS saldırısı düzenlemek veya organize etmek.',
+          '**c) Hile Kullanımı:** Oyun içi adaleti bozan hile ve üçüncü parti yazılımları kullanmak veya yaymak.',
+          '**d) Panelcilik ve Kişisel Veri İhlali (Doxxing):** Topluluk üyelerinin kişisel bilgilerini yasa dışı panellerden sorgulamak, ifşa etmek veya tehdit amacıyla kullanmak.',
+        ].join('\n'),
+      },
+      {
+        name: 'Madde 4 — Kesin Ortak Ban ve Kaldırılmama Kuralı',
+        value:
+          "Madde 3 kapsamındaki durumlardan biri somut kanıtla (video, ses, RCON/log kaydı veya ekran görüntüsü) doğrulandığı anda katılımcı 5 sunucunun tamamı ilgili kişiyi kalıcı olarak banlar. Bu kapsamda atılan banlar kaldırılamaz ve affedilemez. Bu kişileri bilerek koruyan veya banını kaldıran sunucu Keneş'ten ayrılmış sayılır.",
+      },
+      {
+        name: 'KISIM II — Madde 5: Kurucu Sunucular Statüsü',
+        value:
+          "Birliğin kurucusu olan Çay Bahçesi, OG, ALTAI, COTA ve HARP sunucuları Keneş'in daimi karar ve veto merciidir. İleride topluluğa yeni sunucular veya klanlar katılsa dahi 5 kurucu sunucunun veto hakkı saklıdır.",
+      },
+      {
+        name: 'Madde 6 — Seçim ve 5/5 Mutlak Oy Birliği Kuralı',
+        value:
+          'Keneş Başkanı seçiminde 4/5 onay aranır. Bunun dışında Yönetim Ekibi atamaları, rutin etkinlikler ve alınacak tüm kararlar ancak 5 kurucu sunucunun tamamının (5/5 oy birliği) onayıyla Keneş çatısı altında yürürlüğe girer. 1 sunucu dahi veto ederse karar Keneş adına alınmaz; isteyen sunucular o etkinliği Keneş dışında kendi aralarında düzenleyebilir.',
+      },
+      {
+        name: 'Madde 7 — Şeffaflık, Dönüşümlü Zirve ve Katılım',
+        value:
+          "Alınan tüm kararlar şeffaftır; her 60 günde bir üye sunucular arasında dönüşümlü ev sahipliğiyle yapılan genel zirvelerde tüm Türk Squad oyuncularıyla paylaşılır. Bu tüzüğü kabul eden yeni Türk sunucuları, 5 kurucu sunucunun 5/5 oy birliği kararıyla Keneş'e katılabilir.",
+      },
+    );
+  const banner4 = b4.use('banner');
+  if (banner4) embed4.setImage(banner4);
+
+  return [
+    { embeds: [embed1], files: b1.files },
+    { embeds: [embed2], files: [] },
+    { embeds: [embed3], files: [] },
+    { embeds: [embed4], files: b4.files },
+  ];
+}
+
 /** #destek-ve-basvuru kanalındaki seçilebilir destek kategorisi menüsü satırı. */
 export function buildTicketSelectRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
   const menu = new StringSelectMenuBuilder()
