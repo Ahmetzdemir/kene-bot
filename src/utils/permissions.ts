@@ -17,6 +17,7 @@ import {
 import {
   FORBIDDEN_ROLE_PERMISSIONS,
   FOUNDER_SERVERS,
+  getExtraBotManagerRoleIds,
   ROLE_BY_KEY,
   ROLE_GROUPS,
   founderRoleKey,
@@ -126,6 +127,12 @@ function grantRoles(b: OverwriteBuilder, ctx: PermissionContext, keys: readonly 
   for (const k of keys) b.allow(ctx.roleId(k), perms);
 }
 
+function grantExtraBotManagers(b: OverwriteBuilder, ctx: PermissionContext, perms: readonly bigint[]) {
+  for (const id of getExtraBotManagerRoleIds()) {
+    if (ctx.guild.roles.cache.has(id)) b.allow(id, perms);
+  }
+}
+
 const FULL = [...PERMS.read, ...PERMS.write, ...PERMS.voice];
 
 /** Bir erişim profili için temel overwrite derleyicisini döndürür. */
@@ -145,14 +152,17 @@ export function profileOverwrites(ctx: PermissionContext, access: AccessProfile)
     case 'commandRoom':
       b.deny(everyone, [P.ViewChannel, P.SendMessages]);
       b.allow(ctx.roleId('baskan'), [...PERMS.presidentWrite, P.UseApplicationCommands]);
+      grantExtraBotManagers(b, ctx, [...PERMS.presidentWrite, P.UseApplicationCommands]);
       break;
     case 'ticketCategory':
       b.deny(everyone, [P.ViewChannel]);
       grantRoles(b, ctx, ROLE_GROUPS.ticketStaff, [...PERMS.read, ...PERMS.write]);
+      grantExtraBotManagers(b, ctx, [...PERMS.read, ...PERMS.write, P.ManageMessages]);
       break;
     case 'archive':
       b.deny(everyone, [P.ViewChannel]);
       grantRoles(b, ctx, ROLE_GROUPS.ticketStaff, PERMS.read);
+      grantExtraBotManagers(b, ctx, PERMS.read);
       b.denyForAllRoles(PERMS.denyWrite, [everyone]);
       break;
     case 'open':
@@ -195,12 +205,13 @@ export function channelOverwrites(ctx: PermissionContext, access: AccessProfile,
   return b.build();
 }
 
-/** Ticket kanalı: yalnızca açan kullanıcı + ilgili yetkili ekip + bot. */
+/** Ticket kanalı: yalnızca açan kullanıcı + ilgili yetkili ekip + ek bot yöneticileri + bot. */
 export function ticketOverwrites(ctx: PermissionContext, userId: string, staffRoles: readonly RoleKey[]): OverwriteResolvable[] {
   const b = new OverwriteBuilder();
   b.deny(ctx.guild.roles.everyone.id, [P.ViewChannel]);
   b.allow(userId, [...PERMS.read, ...PERMS.write], OverwriteType.Member);
   grantRoles(b, ctx, staffRoles, [...PERMS.read, ...PERMS.write, P.ManageMessages]);
+  grantExtraBotManagers(b, ctx, [...PERMS.read, ...PERMS.write, P.ManageMessages]);
   b.allow(ctx.botId, PERMS.bot, OverwriteType.Member);
   return b.build();
 }
@@ -220,9 +231,17 @@ export function hasAnyRole(member: GuildMember, keys: readonly RoleKey[]): boole
   });
 }
 
-/** Yalnızca Keneş Başkanı rolüne sahip kişi veya acil durum/ilk kurulum için Sunucu Sahibi. */
+/** Üye tanımlı ek bot yönetici rollerinden birine sahip mi? */
+export function hasExtraBotManagerRole(member: GuildMember): boolean {
+  for (const id of getExtraBotManagerRoleIds()) {
+    if (member.roles.cache.has(id)) return true;
+  }
+  return false;
+}
+
+/** Keneş Başkanı, yetkili ek bot yönetici rolü veya Sunucu Sahibi. */
 export function isKenesPresidentOrOwner(member: GuildMember): boolean {
-  return isGuildOwner(member) || hasAnyRole(member, ['baskan']);
+  return isGuildOwner(member) || hasAnyRole(member, ['baskan']) || hasExtraBotManagerRole(member);
 }
 
 /** Üyenin bağlı olduğu kurucu sunucu(lar) — etiket rollerine göre. */

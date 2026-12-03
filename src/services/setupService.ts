@@ -17,6 +17,7 @@ import {
 import {
   CATEGORY_DEFS,
   EVERYONE_BASE_PERMISSIONS,
+  getExtraBotManagerRoleIds,
   getProtectedChannelIds,
   KENES,
   ROLE_DEFS,
@@ -114,9 +115,10 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
 
     /* 2) Rolleri temizle ---------------------------------------------- */
     await progress('🧹 Botun yetkisi altındaki roller temizleniyor…');
+    const protectedRoleIds = getExtraBotManagerRoleIds();
     const roles = await guild.roles.fetch();
     for (const role of roles.values()) {
-      if (role.id === guild.id || role.managed) continue;
+      if (role.id === guild.id || role.managed || protectedRoleIds.has(role.id)) continue;
       if (!role.editable) {
         report.skippedRoles.push(role.name);
         continue;

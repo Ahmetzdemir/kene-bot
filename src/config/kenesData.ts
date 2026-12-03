@@ -38,6 +38,25 @@ export function getProtectedChannelIds(): Set<string> {
   return ids;
 }
 
+/**
+ * Keneş Başkanı ve Sunucu Sahibi'ne ek olarak bot yönetim yetkisine ve
+ * #kenes-komut-odasi erişimine sahip ekstra rol ID'leri.
+ * İsteğe bağlı olarak .env içindeki BOT_MANAGER_ROLE_IDS (virgülle ayrılmış) ile genişletilebilir.
+ */
+export const EXTRA_BOT_MANAGER_ROLE_IDS: readonly string[] = [
+  '1578165316259684472',
+];
+
+export function getExtraBotManagerRoleIds(): Set<string> {
+  const ids = new Set<string>(EXTRA_BOT_MANAGER_ROLE_IDS);
+  const extra = process.env.BOT_MANAGER_ROLE_IDS?.split(',') ?? [];
+  for (const raw of extra) {
+    const clean = raw.trim();
+    if (/^\d+$/.test(clean)) ids.add(clean);
+  }
+  return ids;
+}
+
 export const COLORS = {
   brand: 0xc9a227, // Keneş altını
   danger: 0xe30a17, // Türk kırmızısı

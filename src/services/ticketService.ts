@@ -41,7 +41,7 @@ import { AssetBundle, sanitizeFileName } from '../utils/assetLoader';
 import { discordTime, kenesEmbed, truncate } from '../utils/embeds';
 import { channelConfigKey, getCategory, getRoleIds, getTextChannel } from '../utils/guildResolver';
 import { createLogger } from '../utils/logger';
-import { categoryOverwrites, contextFromGuild, hasAnyRole, isGuildOwner, ticketOverwrites } from '../utils/permissions';
+import { categoryOverwrites, contextFromGuild, hasAnyRole, isKenesPresidentOrOwner, ticketOverwrites } from '../utils/permissions';
 import { buildTicketSelectRow } from './contentBuilders';
 import {
   buildCannedResponseEmbed,
@@ -214,7 +214,7 @@ export function buildRatingButtonsRow(ticketId: number, selectedStars?: number):
 
 function canManageMember(member: GuildMember, ticket: TicketRecord): boolean {
   const type = TICKET_BY_KEY.get(ticket.type);
-  return isGuildOwner(member) || (type ? hasAnyRole(member, type.staffRoles) : false);
+  return isKenesPresidentOrOwner(member) || (type ? hasAnyRole(member, type.staffRoles) : false);
 }
 
 /* ------------------------------------------------------------------ */
