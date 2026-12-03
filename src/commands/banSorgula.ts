@@ -11,6 +11,7 @@ export const banSorgulaCommand: SlashCommand = {
     .addStringOption((o) => o.setName('steam_id64').setDescription('17 haneli SteamID64').setMinLength(17).setMaxLength(17))
     .addStringOption((o) => o.setName('oyuncu_adi').setDescription('Oyuncu adı (kısmi arama)').setMinLength(2).setMaxLength(64))
     .addBooleanOption((o) => o.setName('herkese_goster').setDescription('Sonuç kanalda herkese gösterilsin mi?')),
+  policy: { access: 'public' },
 
   async execute(interaction) {
     const steamId = interaction.options.getString('steam_id64')?.trim();

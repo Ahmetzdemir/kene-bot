@@ -12,7 +12,6 @@ import { COLORS, KENES } from '../config/kenesData';
 import { isSetupRunning, runKenesSetup } from '../services/setupService';
 import { kenesEmbed } from '../utils/embeds';
 import { createLogger } from '../utils/logger';
-import { isAdmin } from '../utils/permissions';
 import type { SlashCommand } from './types';
 
 const log = createLogger('cmd:kenes-kur');
@@ -23,12 +22,9 @@ export const kenesKurCommand: SlashCommand = {
     .setDescription('⚠️ Sunucuyu sıfırlar ve Squad Türk Keneşi mimarisini (roller, kanallar, izinler) kurar.')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .setContexts(InteractionContextType.Guild),
+  policy: { access: 'owner' },
 
   async execute(interaction) {
-    if (!isAdmin(interaction.member)) {
-      await interaction.reply({ content: '⛔ Bu komutu yalnızca Sunucu Sahibi / Yönetici çalıştırabilir.', flags: MessageFlags.Ephemeral });
-      return;
-    }
     if (isSetupRunning(interaction.guildId)) {
       await interaction.reply({ content: '⏳ Bu sunucuda zaten bir kurulum devam ediyor.', flags: MessageFlags.Ephemeral });
       return;
@@ -103,7 +99,8 @@ export const kenesKurCommand: SlashCommand = {
       if (report.warnings.length) summary.addFields({ name: 'Uyarılar', value: report.warnings.join('\n').slice(0, 1024) });
       summary.addFields({
         name: 'Sonraki adımlar',
-        value: '1) Kurucu sunucu yöneticilerine `Kurucu Sunucu Yöneticisi` + kendi etiket rolünü verin.\n2) Temsilci rollerini dağıtın.\n3) `assets/` klasörüne logoları ekleyip `/ticket-panel-kur` ile paneli yenileyebilirsiniz.',
+        value:
+          '1) Başkan seçilene dek veya acil durumda yönetim komutlarını `#kenes-komut-odasi` kanalından çalıştırın.\n2) Kurucu sunucu yöneticilerine `Kurucu Sunucu Yöneticisi` + kendi etiket rolünü verin.\n3) Temsilci rollerini dağıtın; hiçbir rolde kanal/rol/sunucu yönetimi yetkisi yoktur.\n4) `assets/` klasörüne logoları ekleyip `#kenes-komut-odasi` içinden `/ticket-panel-kur` ile paneli yenileyebilirsiniz.',
       });
 
       const reportChannel = report.reportChannelId ? interaction.guild.channels.cache.get(report.reportChannelId) : null;

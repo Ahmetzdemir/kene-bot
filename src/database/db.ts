@@ -113,6 +113,29 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets (guild_id, user_id, type, status);
   `,
+  /* v2: ticket status 'OPEN'/'CLOSED' standardı + ortak ban video eki sütunu */ `
+  ALTER TABLE bans ADD COLUMN evidence_video TEXT;
+
+  CREATE TABLE tickets_v2 (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id   TEXT    NOT NULL,
+    channel_id TEXT,
+    user_id    TEXT    NOT NULL,
+    type       TEXT    NOT NULL,
+    status     TEXT    NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+    created_at INTEGER NOT NULL,
+    closed_at  INTEGER,
+    closed_by  TEXT
+  );
+  INSERT INTO tickets_v2 (id, guild_id, channel_id, user_id, type, status, created_at, closed_at, closed_by)
+    SELECT id, guild_id, channel_id, user_id, type,
+      CASE WHEN UPPER(status) = 'CLOSED' THEN 'CLOSED' ELSE 'OPEN' END,
+      created_at, closed_at, closed_by
+    FROM tickets;
+  DROP TABLE tickets;
+  ALTER TABLE tickets_v2 RENAME TO tickets;
+  CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets (guild_id, user_id, type, status);
+  `,
 ];
 
 export function runMigrations(): void {

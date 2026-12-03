@@ -8,6 +8,7 @@ export interface BanRecord {
   reason: string;
   evidence_url: string;
   evidence_image: string | null;
+  evidence_video: string | null;
   published_by: string;
   channel_id: string | null;
   message_id: string | null;
@@ -21,6 +22,7 @@ export interface NewBan {
   reason: string;
   evidenceUrl: string;
   evidenceImage: string | null;
+  evidenceVideo?: string | null;
   publishedBy: string;
 }
 
@@ -46,10 +48,10 @@ export const banRepository = {
   create(input: NewBan): BanRecord {
     const info = db
       .prepare(
-        `INSERT INTO bans (guild_id, player_name, steam_id64, reason, evidence_url, evidence_image, published_by, created_at)
-         VALUES (@guildId, @playerName, @steamId64, @reason, @evidenceUrl, @evidenceImage, @publishedBy, @createdAt)`,
+        `INSERT INTO bans (guild_id, player_name, steam_id64, reason, evidence_url, evidence_image, evidence_video, published_by, created_at)
+         VALUES (@guildId, @playerName, @steamId64, @reason, @evidenceUrl, @evidenceImage, @evidenceVideo, @publishedBy, @createdAt)`,
       )
-      .run({ ...input, createdAt: now() });
+      .run({ ...input, evidenceVideo: input.evidenceVideo ?? null, createdAt: now() });
     return db.prepare('SELECT * FROM bans WHERE id = ?').get(info.lastInsertRowid) as BanRecord;
   },
 

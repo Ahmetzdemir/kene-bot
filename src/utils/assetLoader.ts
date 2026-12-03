@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { AttachmentBuilder, type Attachment } from 'discord.js';
+import { AttachmentBuilder, GuildPremiumTier, type Attachment, type Guild } from 'discord.js';
 import type { FounderKey } from '../config/kenesData';
 import { createLogger } from './logger';
 
@@ -17,6 +17,8 @@ const log = createLogger('assets');
 
 export const ASSETS_DIR = path.resolve(process.cwd(), 'assets');
 export const SUPPORTED_EXTENSIONS = ['.png', '.webp', '.jpg', '.jpeg', '.gif'] as const;
+export const SUPPORTED_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm'] as const;
+const SUPPORTED_VIDEO_MIMES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
 
 export type KnownAssetKey = 'kenesLogo' | 'banner' | FounderKey;
 
@@ -194,6 +196,22 @@ export class AssetBundle {
     return `attachment://${unique}`;
   }
 
+  /**
+   * Uzak bir videoyu (.mp4 / .mov / .webm) doğrudan mesaj eki olarak paketler
+   * (embed'e bağlanmadığı için Discord kanal içinde oynatılabilir video gösterir).
+   */
+  useRemoteVideo(url: string, originalName: string, prefix = 'video'): string {
+    const ext = path.extname(originalName).toLowerCase();
+    const safeExt = (SUPPORTED_VIDEO_EXTENSIONS as readonly string[]).includes(ext) ? ext : '.mp4';
+    const stem = sanitizeFileName(originalName).replace(/\.[^.]+$/, '');
+    const baseName = `${prefix}-${stem || 'klip'}${safeExt}`;
+    let unique = baseName;
+    let i = 1;
+    while (this.attachments.has(unique)) unique = baseName.replace(/(\.[^.]+)$/, `-${i++}$1`);
+    this.attachments.set(unique, new AttachmentBuilder(url, { name: unique }));
+    return unique;
+  }
+
   /** Mesajdaki ad karşılığını döndürür (`attachment://x.png` → `x.png`). */
   static nameOf(url: string | null): string | null {
     return url?.startsWith('attachment://') ? url.slice('attachment://'.length) : null;
@@ -211,5 +229,21 @@ export function isImageAttachment(attachment: Attachment | null | undefined): at
   return (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(attachment.name).toLowerCase());
 }
 
-/** Discord'un yükleme sınırı (botlar için 10 MB güvenli kabul edilir). */
+/** Slash komutundan gelen ekin desteklenen video (.mp4 / .mov / .webm) olup olmadığını denetler. */
+export function isVideoAttachment(attachment: Attachment | null | undefined): attachment is Attachment {
+  if (!attachment) return false;
+  const ext = path.extname(attachment.name).toLowerCase();
+  if ((SUPPORTED_VIDEO_EXTENSIONS as readonly string[]).includes(ext)) return true;
+  const mime = attachment.contentType?.split(';')[0]?.trim().toLowerCase();
+  return Boolean(mime && SUPPORTED_VIDEO_MIMES.has(mime));
+}
+
+/** Sunucunun Boost seviyesine göre Discord bot dosya yükleme boyut sınırı. */
+export function maxUploadBytesForGuild(guild: Guild): { bytes: number; label: string } {
+  if (guild.premiumTier === GuildPremiumTier.Tier3) return { bytes: 100 * 1024 * 1024, label: '100 MB' };
+  if (guild.premiumTier === GuildPremiumTier.Tier2) return { bytes: 50 * 1024 * 1024, label: '50 MB' };
+  return { bytes: 10 * 1024 * 1024, label: '10 MB' };
+}
+
+/** Discord'un standart görsel yükleme sınırı (10 MB). */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;

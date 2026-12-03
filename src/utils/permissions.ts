@@ -1,18 +1,21 @@
 /**
  * Yetki (permission) modülü:
  *  - Kanal izin şablonları (erişim profilleri → PermissionOverwrite listesi)
- *  - Üye rol kontrolleri ve komut yetki denetimi
+ *  - Rol izin temizleyici (ManageChannels/ManageRoles/ManageGuild/Administrator yasağı)
+ *  - Komut erişim & özel komut odası (#kenes-komut-odasi) middleware'i
  */
 import {
   MessageFlags,
   OverwriteType,
   PermissionFlagsBits,
+  type ChatInputCommandInteraction,
   type Guild,
   type GuildMember,
   type OverwriteResolvable,
   type RepliableInteraction,
 } from 'discord.js';
 import {
+  FORBIDDEN_ROLE_PERMISSIONS,
   FOUNDER_SERVERS,
   ROLE_BY_KEY,
   ROLE_GROUPS,
@@ -22,13 +25,15 @@ import {
   type FounderServer,
   type RoleKey,
 } from '../config/kenesData';
-import { getRole } from './guildResolver';
+import { getRole, getTextChannel } from './guildResolver';
 
 const P = PermissionFlagsBits;
+const FORBIDDEN_SET = new Set<bigint>(FORBIDDEN_ROLE_PERMISSIONS);
 
 export const PERMS = {
   read: [P.ViewChannel, P.ReadMessageHistory],
   write: [P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.AddReactions, P.UseExternalEmojis],
+  presidentWrite: [P.ViewChannel, P.ReadMessageHistory, P.SendMessages, P.AttachFiles, P.EmbedLinks, P.ManageMessages],
   voice: [P.Connect, P.Speak, P.UseVAD, P.Stream],
   denyWrite: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads],
   bot: [
@@ -42,6 +47,14 @@ export const PERMS = {
     P.Connect,
   ],
 } as const;
+
+/**
+ * Herhangi bir sunucu rolünden kanal/rol/sunucu yönetimi ve yönetici
+ * yetkilerini kesin olarak ayıklar.
+ */
+export function sanitizeRolePermissions(perms: readonly bigint[]): bigint[] {
+  return perms.filter((p) => !FORBIDDEN_SET.has(p));
+}
 
 /* ------------------------------------------------------------------ */
 /* Overwrite birleştirici                                              */
@@ -64,6 +77,8 @@ export class OverwriteBuilder {
     if (!id) return this;
     const e = this.entry(id, type);
     for (const p of perms) {
+      // Hiçbir role kanal overwrite'ı ile dahi yasak yönetim yetkisi verilemez.
+      if (type === OverwriteType.Role && FORBIDDEN_SET.has(p)) continue;
       e.allow.add(p);
       e.deny.delete(p);
     }
@@ -121,11 +136,15 @@ export function profileOverwrites(ctx: PermissionContext, access: AccessProfile)
   switch (access) {
     case 'announce':
       b.allow(everyone, [...PERMS.read, P.AddReactions]).deny(everyone, PERMS.denyWrite);
-      grantRoles(b, ctx, ROLE_GROUPS.core, [...PERMS.write, P.MentionEveryone]);
+      grantRoles(b, ctx, ROLE_GROUPS.core, PERMS.presidentWrite);
       break;
     case 'panel':
       b.allow(everyone, PERMS.read).deny(everyone, [...PERMS.denyWrite, P.AddReactions]);
-      grantRoles(b, ctx, ROLE_GROUPS.core, PERMS.write);
+      grantRoles(b, ctx, ROLE_GROUPS.core, PERMS.presidentWrite);
+      break;
+    case 'commandRoom':
+      b.deny(everyone, [P.ViewChannel, P.SendMessages]);
+      b.allow(ctx.roleId('baskan'), [...PERMS.presidentWrite, P.UseApplicationCommands]);
       break;
     case 'ticketCategory':
       b.deny(everyone, [P.ViewChannel]);
@@ -157,7 +176,7 @@ export function profileOverwrites(ctx: PermissionContext, access: AccessProfile)
       break;
   }
 
-  // Bot gizli kanallarda da her zaman çalışabilmeli.
+  // Bot gizli kanallarda da her zaman çalışabilmeli (yalnızca bot üyesi için).
   b.allow(ctx.botId, PERMS.bot, OverwriteType.Member);
   return b;
 }
@@ -171,7 +190,7 @@ export function channelOverwrites(ctx: PermissionContext, access: AccessProfile,
   const b = profileOverwrites(ctx, access);
   if (def.extraRoles) grantRoles(b, ctx, def.extraRoles, FULL);
   if (def.readOnly) b.denyForAllRoles(PERMS.denyWrite, [ctx.guild.roles.everyone.id]);
-  if (def.writers) grantRoles(b, ctx, def.writers, PERMS.write);
+  if (def.writers) grantRoles(b, ctx, def.writers, PERMS.presidentWrite);
   b.allow(ctx.botId, PERMS.bot, OverwriteType.Member);
   return b.build();
 }
@@ -187,11 +206,11 @@ export function ticketOverwrites(ctx: PermissionContext, userId: string, staffRo
 }
 
 /* ------------------------------------------------------------------ */
-/* Üye kontrolleri                                                     */
+/* Üye kontrolleri ve komut yetki middleware'i                         */
 /* ------------------------------------------------------------------ */
 
-export function isAdmin(member: GuildMember): boolean {
-  return member.id === member.guild.ownerId || member.permissions.has(P.Administrator);
+export function isGuildOwner(member: GuildMember): boolean {
+  return member.id === member.guild.ownerId;
 }
 
 export function hasAnyRole(member: GuildMember, keys: readonly RoleKey[]): boolean {
@@ -199,6 +218,11 @@ export function hasAnyRole(member: GuildMember, keys: readonly RoleKey[]): boole
     const role = getRole(member.guild, k);
     return role ? member.roles.cache.has(role.id) : false;
   });
+}
+
+/** Yalnızca Keneş Başkanı rolüne sahip kişi veya acil durum/ilk kurulum için Sunucu Sahibi. */
+export function isKenesPresidentOrOwner(member: GuildMember): boolean {
+  return isGuildOwner(member) || hasAnyRole(member, ['baskan']);
 }
 
 /** Üyenin bağlı olduğu kurucu sunucu(lar) — etiket rollerine göre. */
@@ -213,19 +237,70 @@ export function roleNames(keys: readonly RoleKey[]): string {
   return keys.map((k) => `\`${ROLE_BY_KEY.get(k)?.name ?? k}\``).join(', ');
 }
 
+export interface CommandPolicy {
+  /**
+   * - `public`: Herkes kullanabilir (örn. /ban-sorgula)
+   * - `owner`: Yalnızca Sunucu Sahibi (örn. /kenes-kur)
+   * - `baskan`: Yalnızca `Keneş Başkanı` rolüne sahip kişi veya Sunucu Sahibi
+   */
+  access: 'public' | 'owner' | 'baskan';
+  /** `true` ise komut yalnızca `#kenes-komut-odasi` kanalında çalışır. */
+  commandRoomOnly?: boolean;
+}
+
+async function replyEphemeral(interaction: RepliableInteraction, content: string): Promise<void> {
+  if (interaction.deferred || interaction.replied) await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+  else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+}
+
 /**
- * Üye gerekli rollerden birine sahip değilse (ve yönetici değilse) kullanıcıya
- * ephemeral uyarı gönderir ve `false` döner.
+ * Merkezi slash komutu yetki ve kanal middleware'i.
+ * - Yetkisiz rol veya başka bir yönetici komutu çalıştıramaz.
+ * - Yönetim komutları `#kenes-komut-odasi` dışındaki kanallarda engellenir.
  */
+export async function enforceCommandAccess(
+  interaction: ChatInputCommandInteraction<'cached'>,
+  policy: CommandPolicy,
+): Promise<boolean> {
+  if (policy.access === 'owner' && !isGuildOwner(interaction.member)) {
+    await replyEphemeral(interaction, '⛔ Bu komutu yalnızca **Sunucu Sahibi** çalıştırabilir.');
+    return false;
+  }
+
+  if (policy.access === 'baskan' && !isKenesPresidentOrOwner(interaction.member)) {
+    await replyEphemeral(
+      interaction,
+      '⛔ Bu komutu yalnızca `Keneş Başkanı` rolüne sahip kişi (veya Sunucu Sahibi) kullanabilir.',
+    );
+    return false;
+  }
+
+  if (policy.commandRoomOnly) {
+    const commandRoom = getTextChannel(interaction.guild, 'komutOdasi');
+    if (!commandRoom) {
+      await replyEphemeral(
+        interaction,
+        '⛔ `#kenes-komut-odasi` kanalı bulunamadı. Önce Sunucu Sahibi `/kenes-kur` ile sunucu yapısını kurmalıdır.',
+      );
+      return false;
+    }
+    if (interaction.channelId !== commandRoom.id) {
+      await replyEphemeral(interaction, `⛔ Bu komut yalnızca ${commandRoom} (\`#kenes-komut-odasi\`) kanalından kullanılabilir.`);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Etkileşimlerde (örn. butonlar) belirli rollerin varlığını denetler. */
 export async function ensureRoles(
   interaction: RepliableInteraction,
   member: GuildMember,
   keys: readonly RoleKey[],
-  { allowAdmin = true }: { allowAdmin?: boolean } = {},
+  { allowOwner = true }: { allowOwner?: boolean } = {},
 ): Promise<boolean> {
-  if ((allowAdmin && isAdmin(member)) || hasAnyRole(member, keys)) return true;
-  const content = `⛔ Bu işlem için şu rollerden birine sahip olmalısınız: ${roleNames(keys)}`;
-  if (interaction.deferred || interaction.replied) await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
-  else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  if ((allowOwner && isGuildOwner(member)) || hasAnyRole(member, keys)) return true;
+  await replyEphemeral(interaction, `⛔ Bu işlem için şu rollerden birine sahip olmalısınız: ${roleNames(keys)}`);
   return false;
 }

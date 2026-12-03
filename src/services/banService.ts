@@ -36,6 +36,7 @@ export async function publishBan(params: {
   reason: string;
   evidenceUrl: string;
   evidenceImage: Attachment | null;
+  evidenceVideo?: Attachment | null;
 }): Promise<{ ok: true; record: BanRecord; url: string } | { ok: false; error: string }> {
   const { guild } = params;
   const existing = banRepository.findBySteamId(guild.id, params.steamId64);
@@ -47,6 +48,9 @@ export async function publishBan(params: {
 
   const bundle = new AssetBundle();
   const imageUrl = params.evidenceImage ? bundle.useRemote(params.evidenceImage.url, params.evidenceImage.name, 'kanit') : null;
+  const videoName = params.evidenceVideo
+    ? bundle.useRemoteVideo(params.evidenceVideo.url, params.evidenceVideo.name, 'kanit-video')
+    : null;
 
   const record = banRepository.create({
     guildId: guild.id,
@@ -55,6 +59,7 @@ export async function publishBan(params: {
     reason: params.reason,
     evidenceUrl: params.evidenceUrl,
     evidenceImage: AssetBundle.nameOf(imageUrl),
+    evidenceVideo: videoName,
     publishedBy: params.publisher.id,
   });
 
@@ -70,6 +75,7 @@ export async function publishBan(params: {
       { name: '🛡️ Yayınlayan', value: `<@${record.published_by}>`, inline: true },
       { name: '📅 Tarih', value: discordTime(record.created_at), inline: true },
     );
+  if (videoName) embed.addFields({ name: '🎬 Kanıt Videosu', value: `Mesaj ekinde paylaşıldı (\`${videoName}\`)`, inline: true });
   const logo = bundle.use('kenesLogo');
   if (logo) embed.setThumbnail(logo);
   if (imageUrl) embed.setImage(imageUrl);
@@ -96,7 +102,7 @@ export async function publishBan(params: {
   } catch (err) {
     banRepository.delete(record.id);
     log.error('Ban kartı gönderilemedi', err);
-    return { ok: false, error: 'Ban kartı gönderilemedi (kanal izinlerini veya kanıt görselini kontrol edin).' };
+    return { ok: false, error: 'Ban kartı gönderilemedi (kanal izinlerini veya kanıt görselini/videosunu kontrol edin).' };
   }
 }
 

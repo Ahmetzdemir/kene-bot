@@ -1,8 +1,6 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from 'discord.js';
-import { COMMAND_ACCESS } from '../config/kenesData';
 import { buildCharterMessage, buildTicketPanel } from '../services/contentBuilders';
 import { getTextChannel } from '../utils/guildResolver';
-import { ensureRoles } from '../utils/permissions';
 import type { SlashCommand } from './types';
 
 export const ticketPanelKurCommand: SlashCommand = {
@@ -13,14 +11,14 @@ export const ticketPanelKurCommand: SlashCommand = {
     .addBooleanOption((o) =>
       o.setName('tuzugu_de_yenile').setDescription('#kenes-tuzugu-bitig mesajını da yeniden gönder ve sabitle'),
     ),
+  policy: { access: 'baskan', commandRoomOnly: true },
 
   async execute(interaction) {
-    if (!(await ensureRoles(interaction, interaction.member, COMMAND_ACCESS.ticketPanel))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const panelChannel = getTextChannel(interaction.guild, 'destekPanel') ?? (interaction.channel?.isTextBased() ? interaction.channel : null);
-    if (!panelChannel || !('send' in panelChannel)) {
-      await interaction.editReply('❌ Panelin gönderileceği kanal bulunamadı.');
+    const panelChannel = getTextChannel(interaction.guild, 'destekPanel');
+    if (!panelChannel) {
+      await interaction.editReply('❌ `#destek-ve-basvuru` kanalı bulunamadı. Önce `/kenes-kur` çalıştırın.');
       return;
     }
 

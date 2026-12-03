@@ -1,9 +1,8 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from 'discord.js';
-import { COMMAND_ACCESS, PROPOSAL_CATEGORIES, type ProposalCategory } from '../config/kenesData';
+import { PROPOSAL_CATEGORIES, type ProposalCategory } from '../config/kenesData';
 import { submitProposal } from '../services/proposalService';
 import { isImageAttachment, MAX_IMAGE_BYTES } from '../utils/assetLoader';
 import { multiline } from '../utils/embeds';
-import { ensureRoles } from '../utils/permissions';
 import type { SlashCommand } from './types';
 
 export const oneriSunCommand: SlashCommand = {
@@ -26,10 +25,9 @@ export const oneriSunCommand: SlashCommand = {
     .addStringOption((o) =>
       o.setName('yerel_gorsel').setDescription('İsteğe bağlı: assets/ klasöründen görsel seçin').setAutocomplete(true).setRequired(false),
     ),
+  policy: { access: 'baskan', commandRoomOnly: true },
 
   async execute(interaction) {
-    if (!(await ensureRoles(interaction, interaction.member, COMMAND_ACCESS.proposal))) return;
-
     const image = interaction.options.getAttachment('gorsel');
     if (image && (!isImageAttachment(image) || image.size > MAX_IMAGE_BYTES)) {
       await interaction.reply({ content: '⚠️ `gorsel` en fazla 10 MB boyutunda bir PNG/JPG/WEBP/GIF olmalıdır.', flags: MessageFlags.Ephemeral });

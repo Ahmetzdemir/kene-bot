@@ -115,18 +115,26 @@ npm start
 
 ---
 
-## Slash Komutları
+## Slash Komutları ve Erişim Kuralları
 
-| Komut | Yetkili Roller | Açıklama |
-| :--- | :--- | :--- |
-| `/kenes-kur` | Yalnızca Yönetici / Sunucu Sahibi | Onay butonunun ardından mevcut kanalları ve botun yönetebildiği rolleri sıfırlar; tüm Keneş rollerini, kategorilerini, kanallarını, izinlerini, tüzüğü ve destek panelini kurar. |
-| `/oneri-sun` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi` | `#5-5-karar-ve-veto-sandigi` kanalına `✅ Tamga Bas (Onayla)` ve `⛔ Veto Et (Red)` butonlu öneri gönderir. 1 veto anında kilitler (gerekçe modalı ile); 5/5 onay çıkarsa `#yarlig-ve-duyurular` kanalında yayınlar. |
-| `/baskanlik-secimi baslat` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi` | `#baskanlik-secim-sandigi` kanalında 1–5 adaylı başkanlık seçimi açar. Toy ve Klan temsilcilerinin oylarıyla **4/5 (%80)** eşiğine ulaşan adayı otomatik ilan eder ve `Keneş Başkanı` rolünü devreder. |
-| `/baskanlik-secimi sonuclandir` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi` | Açık başkanlık seçimini elle kapatır ve sonucu işler. |
-| `/ortak-ban-yayinla` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi`, `Ortak Ban Takip Sorumlusu` | SteamID64 doğrulamasıyla `#halka-acik-ban-listesi` kanalına logolu ban kartı yayınlar, SQLite veritabanına kaydeder ve `#ortak-ban-onay-ve-log` kanalına log düşer. |
-| `/ban-sorgula` | Herkes | `steam_id64` veya `oyuncu_adi` ile ortak ban veritabanını sorgular (varsayılan olarak yalnızca komutu kullanana görünür; `herkese_goster:true` ile kanalda paylaşılabilir). |
-| `/yarlig-yayinla` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi`, `Keneş Alan Sorumlusu`, `Planlama Ekibi`, `Klanlar & Etkinlik Sorumlusu` | `#yarlig-ve-duyurular` veya `#etkinlik-ve-toy-takvimi` kanalına logolu ve opsiyonel afişli duyuru yayınlar. |
-| `/ticket-panel-kur` | `Keneş Başkanı`, `Kurucu Sunucu Yöneticisi` | `#destek-ve-basvuru` panelini (ve istenirse `#kenes-tuzugu-bitig` sabit mesajını) yeniden kurar. |
+- **Komut Yetkisi:** Herkese açık `/ban-sorgula` dışında tüm bot yönetim komutları **yalnızca `Keneş Başkanı` rolüne sahip kişi** (ve acil durum/ilk kurulum için **Sunucu Sahibi**) tarafından kullanılabilir. Başka bir rol veya yönetici çalıştırmaya kalkarsa ephemeral uyarı ile engellenir.
+- **Özel Komut Odası (`#kenes-komut-odasi`):** `🖥️ KENEŞ YÖNETİM & KOMUT OTAĞI` kategorisindeki `#kenes-komut-odasi` yalnızca `Keneş Başkanı` (ve Sunucu Sahibi) tarafından görülebilir. Yönetim komutları yalnızca bu kanaldan çalışır.
+- **Sıkı Rol Güvenliği:** `/kenes-kur` ile oluşturulan **hiçbir rolde** `ManageChannels`, `ManageRoles`, `ManageGuild` veya `Administrator` yetkisi bulunmaz. `Keneş Başkanı` yalnızca temel moderasyon ve düzen yetkilerine (`ManageNicknames`, `ManageMessages`, `MuteMembers`, `MoveMembers` ve duyuru/salt okunur kanallara mesaj/ek gönderme) sahiptir.
+
+| Komut | Yetkili | Çalıştırma Kanalı | Açıklama |
+| :--- | :--- | :--- | :--- |
+| `/kenes-kur` | Yalnızca Sunucu Sahibi | Herhangi bir kanal | Onay butonunun ardından sunucuyu sıfırlar; sıkı izinli rolleri, kategorileri (`#kenes-komut-odasi` ve `#ticket-arsiv-log` dâhil), tüzüğü ve destek panelini kurar. |
+| `/oneri-sun` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#5-5-karar-ve-veto-sandigi` kanalına `✅ Tamga Bas (Onayla)` ve `⛔ Veto Et (Red)` butonlu öneri gönderir. 1 veto anında kilitler; 5/5 onay `#yarlig-ve-duyurular` kanalında yayınlanır. |
+| `/baskanlik-secimi baslat` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#baskanlik-secim-sandigi` kanalında 1–5 adaylı başkanlık seçimi açar. **4/5 (%80)** eşiğine ulaşan adayı otomatik ilan eder ve `Keneş Başkanı` rolünü devreder. |
+| `/baskanlik-secimi sonuclandir` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | Açık başkanlık seçimini elle kapatır ve sonucu işler. |
+| `/ortak-ban-yayinla` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | SteamID64 doğrulamalı ortak ban kartını (isteğe bağlı `kanit_gorseli` ve oynatılabilir `.mp4`/`.mov`/`.webm` `video` ekiyle) `#halka-acik-ban-listesi` kanalında yayınlar ve SQLite'a kaydeder. |
+| `/yarlig-yayinla` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#yarlig-ve-duyurular` veya `#etkinlik-ve-toy-takvimi` kanalına logolu, isteğe bağlı afişli ve oynatılabilir `.mp4`/`.mov`/`.webm` `video` ekli duyuru yayınlar. |
+| `/ticket-panel-kur` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#destek-ve-basvuru` panelini (ve istenirse `#kenes-tuzugu-bitig` sabit mesajını) yeniden kurar. |
+| `/ban-sorgula` | Herkes | Tüm kanallar | `steam_id64` veya `oyuncu_adi` ile ortak ban veritabanını sorgular. |
+
+### Ticket Transcript (HTML Sohbet Dökümü)
+- `🔒 Talebi Kapat & Arşivle` butonuna basıldığında kanaldaki tüm mesajlar (tarih/saat, kullanıcı adı/ID, içerik, embed ve dosya bağlantıları) kronolojik sırayla **HTML transcript** dosyasına dönüştürülür.
+- Oluşturulan dosya hem talebi açan kullanıcıya **DM** olarak (DM kapalıysa hata vermeden loga not düşülür) hem de `#ticket-arsiv-log` kanalına gönderilir; veritabanında durum `CLOSED` olarak güncellenir ve oda **5 saniye** sonra silinir.
 
 ---
 

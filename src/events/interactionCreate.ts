@@ -13,6 +13,7 @@ import { closeTicket, deleteTicket, openTicket } from '../services/ticketService
 import { scanAssetFiles } from '../utils/assetLoader';
 import { safeReply } from '../utils/embeds';
 import { createLogger } from '../utils/logger';
+import { enforceCommandAccess } from '../utils/permissions';
 
 const log = createLogger('interaction');
 
@@ -50,6 +51,8 @@ export function registerInteractionEvent(client: Client): void {
           await interaction.reply({ content: '⚠️ Bilinmeyen komut.', flags: MessageFlags.Ephemeral });
           return;
         }
+        // Merkezi yetki ve #kenes-komut-odasi middleware denetimi
+        if (!(await enforceCommandAccess(interaction, command.policy))) return;
         await command.execute(interaction);
         return;
       }

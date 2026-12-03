@@ -1,7 +1,5 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder, type GuildMember } from 'discord.js';
-import { COMMAND_ACCESS } from '../config/kenesData';
 import { finalizeElection, startElection } from '../services/electionService';
-import { ensureRoles } from '../utils/permissions';
 import type { SlashCommand } from './types';
 
 const CANDIDATE_OPTIONS = ['aday1', 'aday2', 'aday3', 'aday4', 'aday5'] as const;
@@ -34,9 +32,9 @@ const builder = new SlashCommandBuilder()
 
 export const baskanlikSecimiCommand: SlashCommand = {
   data: builder,
+  policy: { access: 'baskan', commandRoomOnly: true },
 
   async execute(interaction) {
-    if (!(await ensureRoles(interaction, interaction.member, COMMAND_ACCESS.election))) return;
     const sub = interaction.options.getSubcommand(true);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 

@@ -175,3 +175,25 @@ export function buildWelcomeMessage(member: GuildMember): MessagePayload {
 
   return { content: `${member}`, embeds: [embed], files: bundle.files };
 }
+
+/** #kenes-komut-odasi kanalına kurulum sonunda gönderilen yönetim rehberi. */
+export function buildCommandRoomGuide(): MessagePayload {
+  const bundle = new AssetBundle();
+  const embed = kenesEmbed(COLORS.brand)
+    .setTitle('🖥️ Keneş Yönetim & Komut Otağı')
+    .setDescription(
+      [
+        'Bu oda yalnızca **Keneş Başkanı** (ve Sunucu Sahibi) tarafından görülebilir ve kullanılabilir.',
+        '',
+        'Herkese açık `/ban-sorgula` komutu dışındaki **tüm yönetim komutları yalnızca bu kanaldan** çalıştırılır:',
+        '• `/oneri-sun` — Kurucu Sunucular Heyeti\'ne 5/5 tam oy birliği önerisi sunar',
+        '• `/baskanlik-secimi` — 4/5 (%80) başkanlık seçimini başlatır / sonuçlandırır',
+        '• `/ortak-ban-yayinla` — Halka açık ban listesine (görsel & video destekli) kayıt ekler',
+        '• `/yarlig-yayinla` — Resmî duyuru veya etkinlik (görsel & video destekli) yayınlar',
+        '• `/ticket-panel-kur` — Destek panelini ve isteğe bağlı olarak tüzüğü yeniler',
+      ].join('\n'),
+    );
+  const logo = bundle.use('kenesLogo');
+  if (logo) embed.setThumbnail(logo);
+  return { embeds: [embed], files: bundle.files };
+}

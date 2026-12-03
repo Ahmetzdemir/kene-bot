@@ -27,8 +27,8 @@ import { configRepository } from '../database/configRepository';
 import { ticketRepository } from '../database/ticketRepository';
 import { channelConfigKey, roleConfigKey } from '../utils/guildResolver';
 import { createLogger } from '../utils/logger';
-import { categoryOverwrites, channelOverwrites, type PermissionContext } from '../utils/permissions';
-import { buildCharterMessage, buildTicketPanel } from './contentBuilders';
+import { categoryOverwrites, channelOverwrites, sanitizeRolePermissions, type PermissionContext } from '../utils/permissions';
+import { buildCharterMessage, buildCommandRoomGuide, buildTicketPanel } from './contentBuilders';
 
 const log = createLogger('setup');
 
@@ -113,7 +113,7 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
 
     /* 3) @everyone temel yetkileri ------------------------------------ */
     try {
-      await guild.roles.everyone.setPermissions(new PermissionsBitField(EVERYONE_BASE_PERMISSIONS), reason);
+      await guild.roles.everyone.setPermissions(new PermissionsBitField(sanitizeRolePermissions(EVERYONE_BASE_PERMISSIONS)), reason);
     } catch (err) {
       report.warnings.push('@everyone temel yetkileri güncellenemedi.');
       log.warn('@everyone yetkileri ayarlanamadı', err);
@@ -128,7 +128,7 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
         colors: { primaryColor: def.color },
         hoist: def.hoist,
         mentionable: def.mentionable,
-        permissions: new PermissionsBitField(def.permissions),
+        permissions: new PermissionsBitField(sanitizeRolePermissions(def.permissions)),
         reason,
       });
       createdRoles.set(def.key, role);
@@ -215,7 +215,10 @@ export async function runKenesSetup(guild: Guild, executorId: string, progress: 
     const panelChannel = textChannels.get('destekPanel');
     if (panelChannel) await panelChannel.send(buildTicketPanel());
 
-    report.reportChannelId = textChannels.get('heyetIstisare')?.id ?? null;
+    const commandRoom = textChannels.get('komutOdasi');
+    if (commandRoom) await commandRoom.send(buildCommandRoomGuide());
+
+    report.reportChannelId = commandRoom?.id ?? textChannels.get('heyetIstisare')?.id ?? null;
     report.durationMs = Date.now() - started;
     log.info(
       `Kurulum tamamlandı (${guild.name}): ${report.createdRoles} rol, ${report.createdChannels} kanal, ${report.durationMs} ms`,

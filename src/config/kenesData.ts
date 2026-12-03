@@ -101,17 +101,34 @@ export interface RoleDef {
   description: string;
 }
 
-const MODERATION_SET: bigint[] = [
+/**
+ * Hiçbir sunucu rolüne (/kenes-kur ile oluşturulanlar dahil) KESİNLİKLE
+ * verilemeyecek tehlikeli yönetim yetkileri. Yalnızca Sunucu Sahibi kullanabilir.
+ */
+export const FORBIDDEN_ROLE_PERMISSIONS: readonly bigint[] = [
+  P.Administrator,
+  P.ManageChannels,
+  P.ManageRoles,
+  P.ManageGuild,
+];
+
+/** Keneş Başkanı için izin verilen temel moderasyon ve düzen yetkileri. */
+const BASKAN_PERMISSIONS: bigint[] = [
+  P.ManageNicknames,
   P.ManageMessages,
-  P.ManageThreads,
-  P.MentionEveryone,
   P.MuteMembers,
-  P.DeafenMembers,
   P.MoveMembers,
-  P.PrioritySpeaker,
-  P.ModerateMembers,
-  P.CreateEvents,
-  P.ManageEvents,
+  P.SendMessages,
+  P.AttachFiles,
+  P.EmbedLinks,
+];
+
+/** Kurucu Sunucu Yöneticisi için kanal/rol/sunucu yönetimi içermeyen temel yetkiler. */
+const KURUCU_PERMISSIONS: bigint[] = [
+  P.ManageMessages,
+  P.MuteMembers,
+  P.MoveMembers,
+  P.ViewAuditLog,
 ];
 
 /** Hiyerarşi sırasıyla (en üstten en alta) roller. */
@@ -122,8 +139,8 @@ export const ROLE_DEFS: readonly RoleDef[] = [
     color: 0xd4af37,
     hoist: true,
     mentionable: true,
-    permissions: [...MODERATION_SET],
-    description: 'Koordinasyon ve öneri sorumlusu. 4/5 seçimle belirlenir.',
+    permissions: [...BASKAN_PERMISSIONS],
+    description: 'Koordinasyon, komut ve düzen sorumlusu. 4/5 seçimle belirlenir.',
   },
   {
     key: 'kurucuYonetici',
@@ -131,7 +148,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
     color: 0xc0392b,
     hoist: true,
     mentionable: true,
-    permissions: [...MODERATION_SET, P.KickMembers, P.BanMembers, P.ManageNicknames, P.ViewAuditLog],
+    permissions: [...KURUCU_PERMISSIONS],
     description: '5 kurucu sunucunun birer baş yöneticisi. 5/5 oylama ve veto yetkilidir.',
   },
   {
@@ -140,7 +157,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
     color: 0x1abc9c,
     hoist: true,
     mentionable: true,
-    permissions: [P.ManageThreads, P.CreateEvents],
+    permissions: [P.CreateEvents],
     description: '7 çalışma alanının sorumluları.',
   },
   {
@@ -229,10 +246,11 @@ export const EVERYONE_BASE_PERMISSIONS: bigint[] = [
 /* ------------------------------------------------------------------ */
 
 export type AccessProfile =
-  | 'announce' // herkes okur, yalnızca yetkililer yazar
-  | 'panel' // herkes okur, kimse yazamaz (butonlu panel)
+  | 'announce' // herkes okur, yalnızca Keneş Başkanı yazar
+  | 'panel' // herkes okur, yalnızca Keneş Başkanı ve bot yazar (butonlu panel)
+  | 'commandRoom' // yalnızca Keneş Başkanı (ve Sunucu Sahibi) görür ve yazar
   | 'ticketCategory' // yalnızca yetkili ekip (ticket kanalları ayrıca kullanıcıya açılır)
-  | 'archive' // yalnızca yetkili ekip, salt okunur
+  | 'archive' // yalnızca yetkili ekip, salt okunur (bot transcript loglarını yazar)
   | 'open' // herkes yazar ve konuşur
   | 'toy' // Toy & Klan temsilcileri + Heyet + Başkan
   | 'heyet' // yalnızca Kurucu Sunucu Yöneticileri + Başkan
@@ -248,6 +266,7 @@ export type CategoryKey =
   | 'cat_heyet'
   | 'cat_calisma'
   | 'cat_guvenlik'
+  | 'cat_komut'
   | 'cat_arsiv';
 
 export type ChannelKey =
@@ -273,7 +292,9 @@ export type ChannelKey =
   | 'espor'
   | 'klanlar'
   | 'ddos'
-  | 'banLog';
+  | 'banLog'
+  | 'komutOdasi'
+  | 'ticketArsivLog';
 
 export interface ChannelDef {
   key: ChannelKey;
@@ -375,10 +396,30 @@ export const CATEGORY_DEFS: readonly CategoryDef[] = [
     ],
   },
   {
+    key: 'cat_komut',
+    name: '🖥️ KENEŞ YÖNETİM & KOMUT OTAĞI',
+    access: 'commandRoom',
+    channels: [
+      {
+        key: 'komutOdasi',
+        name: 'kenes-komut-odasi',
+        type: 'text',
+        topic: '🖥️ Yalnızca Keneş Başkanı (ve Sunucu Sahibi): Botun tüm yönetim komutları yalnızca bu kanaldan çalıştırılır.',
+      },
+    ],
+  },
+  {
     key: 'cat_arsiv',
     name: '🗄️ DESTEK ARŞİVİ (Kapalı Talepler)',
     access: 'archive',
-    channels: [],
+    channels: [
+      {
+        key: 'ticketArsivLog',
+        name: 'ticket-arsiv-log',
+        type: 'text',
+        topic: '📑 Kapatılan destek taleplerinin HTML sohbet dökümleri (transcript) ve teslim kayıtları.',
+      },
+    ],
   },
 ];
 
@@ -387,8 +428,8 @@ export const CATEGORY_DEFS: readonly CategoryDef[] = [
 /* ------------------------------------------------------------------ */
 
 export const ROLE_GROUPS = {
-  /** Duyuru kanallarına yazabilen ve genel yetkili kabul edilen çekirdek ekip */
-  core: ['baskan', 'kurucuYonetici'] as RoleKey[],
+  /** Duyuru ve salt okunur kanallara yazabilen başkanlık makamı */
+  core: ['baskan'] as RoleKey[],
   toy: ['toyTemsilcisi', 'klanTemsilcisi', 'kurucuYonetici', 'baskan'] as RoleKey[],
   heyet: ['kurucuYonetici', 'baskan'] as RoleKey[],
   work: ['baskan', 'kurucuYonetici', 'alanSorumlusu', 'planlama'] as RoleKey[],
@@ -398,13 +439,12 @@ export const ROLE_GROUPS = {
 
 /** Komut / etkileşim yetki grupları */
 export const COMMAND_ACCESS = {
-  proposal: ['baskan', 'kurucuYonetici'] as RoleKey[],
+  /** Tüm bot yönetim slash komutları yalnızca Keneş Başkanı (ve Sunucu Sahibi) tarafından kullanılır */
+  management: ['baskan'] as RoleKey[],
+  /** 5/5 oylama butonları */
   proposalVote: ['kurucuYonetici'] as RoleKey[],
-  election: ['baskan', 'kurucuYonetici'] as RoleKey[],
+  /** 4/5 başkanlık seçimi butonları */
   electionVote: ['toyTemsilcisi', 'klanTemsilcisi', 'kurucuYonetici'] as RoleKey[],
-  ban: ['baskan', 'kurucuYonetici', 'area_ban'] as RoleKey[],
-  announce: ['baskan', 'kurucuYonetici', 'alanSorumlusu', 'planlama', 'area_klanlar'] as RoleKey[],
-  ticketPanel: ['baskan', 'kurucuYonetici'] as RoleKey[],
 } as const;
 
 /* ------------------------------------------------------------------ */
