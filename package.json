@@ -1,0 +1,30 @@
+{
+  "name": "squad-turk-kenesi-bot",
+  "version": "1.0.0",
+  "description": "Türk Squad Sunucuları Birliği (Squad Türk Keneşi) resmi Discord botu — sunucu kurulumu, 5/5 oylama, ortak ban ve destek sistemi.",
+  "main": "dist/index.js",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "deploy": "tsx src/deploy-commands.ts",
+    "deploy:prod": "node dist/deploy-commands.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.6.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

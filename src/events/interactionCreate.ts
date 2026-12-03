@@ -1,0 +1,103 @@
+/**
+ * Merkezi etkileşim yönlendiricisi:
+ * - Slash komutları (ChatInputCommand)
+ * - Autocomplete (assets/ yerel görsel önerileri)
+ * - Kalıcı butonlar (ticket, 5/5 öneri oylaması, 4/5 başkanlık seçimi)
+ * - Modal formları (veto gerekçesi)
+ */
+import { Events, MessageFlags, type Client, type Interaction } from 'discord.js';
+import { commandMap } from '../commands';
+import { handleElectionButton } from '../services/electionService';
+import { handleProposalButton, handleProposalModal } from '../services/proposalService';
+import { closeTicket, deleteTicket, openTicket } from '../services/ticketService';
+import { scanAssetFiles } from '../utils/assetLoader';
+import { safeReply } from '../utils/embeds';
+import { createLogger } from '../utils/logger';
+
+const log = createLogger('interaction');
+
+function parsePositiveInt(raw: string | undefined): number | null {
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export function registerInteractionEvent(client: Client): void {
+  client.on(Events.InteractionCreate, async (interaction: Interaction) => {
+    try {
+      /* 1) Autocomplete (yerel görsel seçimi) -------------------------- */
+      if (interaction.isAutocomplete()) {
+        const focused = interaction.options.getFocused(true);
+        if (focused.name === 'yerel_gorsel') {
+          const query = focused.value.trim().toLowerCase();
+          const choices = scanAssetFiles()
+            .filter((name) => !query || name.toLowerCase().includes(query))
+            .slice(0, 25)
+            .map((name) => ({ name, value: name }));
+          await interaction.respond(choices);
+        }
+        return;
+      }
+
+      /* 2) Slash komutları --------------------------------------------- */
+      if (interaction.isChatInputCommand()) {
+        if (!interaction.inCachedGuild()) {
+          await interaction.reply({ content: '⚠️ Bu komut yalnızca bir Discord sunucusu içinde kullanılabilir.', flags: MessageFlags.Ephemeral });
+          return;
+        }
+        const command = commandMap.get(interaction.commandName);
+        if (!command) {
+          await interaction.reply({ content: '⚠️ Bilinmeyen komut.', flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await command.execute(interaction);
+        return;
+      }
+
+      /* 3) Kalıcı butonlar --------------------------------------------- */
+      if (interaction.isButton()) {
+        if (!interaction.inCachedGuild()) return;
+        const [scope, action, arg1, arg2] = interaction.customId.split(':');
+
+        // /kenes-kur onay butonları kendi collector'ı tarafından işlenir
+        if (scope === 'kur') return;
+
+        if (scope === 'ticket') {
+          if (action === 'open' && arg1) return await openTicket(interaction, arg1);
+          const id = parsePositiveInt(arg1);
+          if (action === 'close' && id) return await closeTicket(interaction, id);
+          if (action === 'delete' && id) return await deleteTicket(interaction, id);
+          return;
+        }
+
+        if (scope === 'oneri') {
+          const id = parsePositiveInt(arg1);
+          if (action && id) return await handleProposalButton(interaction, action, id);
+          return;
+        }
+
+        if (scope === 'secim' && action === 'vote') {
+          const id = parsePositiveInt(arg1);
+          if (id && arg2) return await handleElectionButton(interaction, id, arg2);
+          return;
+        }
+        return;
+      }
+
+      /* 4) Modal formları ---------------------------------------------- */
+      if (interaction.isModalSubmit()) {
+        if (!interaction.inCachedGuild()) return;
+        const [scope, action, arg1] = interaction.customId.split(':');
+        if (scope === 'oneri') {
+          const id = parsePositiveInt(arg1);
+          if (action && id) return await handleProposalModal(interaction, action, id);
+        }
+      }
+    } catch (err) {
+      log.error('Etkileşim işlenirken beklenmeyen hata oluştu.', err);
+      if (interaction.isRepliable()) {
+        await safeReply(interaction, '❌ İşlem sırasında beklenmeyen bir hata oluştu. Lütfen tekrar deneyin veya yetkiliye bildirin.');
+      }
+    }
+  });
+}
