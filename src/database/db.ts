@@ -136,6 +136,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE tickets_v2 RENAME TO tickets;
   CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets (guild_id, user_id, type, status);
   `,
+  /* v3: ticket arşiv log mesajı, memnuniyet puanı ve kanal indeksi */ `
+  ALTER TABLE tickets ADD COLUMN log_channel_id TEXT;
+  ALTER TABLE tickets ADD COLUMN log_message_id TEXT;
+  ALTER TABLE tickets ADD COLUMN rating         INTEGER;
+  ALTER TABLE tickets ADD COLUMN rated_at       INTEGER;
+  CREATE INDEX IF NOT EXISTS idx_tickets_channel ON tickets (channel_id, status);
+  `,
 ];
 
 export function runMigrations(): void {

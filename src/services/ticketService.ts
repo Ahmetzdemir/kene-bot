@@ -1,24 +1,36 @@
 /**
- * Seçilebilir menülü özel destek odası (ticket) sistemi.
+ * Seçilebilir menülü, ön formlu ve akıllı otomasyonlu özel destek odası (ticket) sistemi.
  *
  * Özellikler:
- *  - #destek-ve-basvuru kanalından seçilebilir menü (StringSelectMenu) ile oda açılır.
- *  - Açılan odada spam korumalı (5 dk) `🔔 Yetkili Çağır` ve `🔒 Talebi Kapat & Arşivle` butonları yer alır.
- *  - Kapatıldığında kanaldaki tüm mesajlar düzenli `.txt` sohbet dökümüne çevrilir,
- *    talebi açana DM olarak (kapalıysa loga not düşülür) ve `#ticket-arsiv-log` kanalına gönderilir,
- *    DB durumu `CLOSED` yapılır ve oda 5 saniye sonra silinir.
+ *  - #1 Açılış öncesi kategoriye özel Modal form (boş ticket'ları engeller)
+ *  - #2 Otomatik SteamID64 & Ortak Ban taraması (hem formda hem canlı mesajlarda)
+ *  - #3 Anahtar kelimeye göre spam korumalı SSS ön cevabı (messageCreate üzerinden)
+ *  - #4 Yetkililere özel tek tık Hazır Cevap menüsü (Canned Responses)
+ *  - #6 Gece saatleri (02:00 – 09:00 TR) otomatik bilgilendirme notu
+ *  - #7 Kapanışta temiz `.txt` transcript + DM üzerinden 1–5 yıldız memnuniyet puanlaması
+ *       (puan `#ticket-arsiv-log` kaydına canlı olarak işlenir)
  *
- * customId biçimi: ticket:select | ticket:open:<tür> | ticket:call:<id> | ticket:close:<id> | ticket:delete:<id>
+ * customId biçimi:
+ *  - SelectMenu : ticket:select | ticket:canned:<id>
+ *  - Modal      : ticket:modal:<tür>
+ *  - Button     : ticket:open:<tür> | ticket:call:<id> | ticket:close:<id> | ticket:rate:<id>:<1-5> | ticket:delete:<id>
  */
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  EmbedBuilder,
   MessageFlags,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   type ButtonInteraction,
   type CategoryChannel,
   type Guild,
+  type GuildMember,
+  type MessageActionRowComponentBuilder,
+  type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
   type TextChannel,
 } from 'discord.js';
@@ -26,11 +38,20 @@ import { COLORS, TICKET_BY_KEY, type CategoryKey, type TicketTypeKey } from '../
 import { configRepository } from '../database/configRepository';
 import { ticketRepository, type TicketRecord } from '../database/ticketRepository';
 import { AssetBundle, sanitizeFileName } from '../utils/assetLoader';
-import { discordTime, kenesEmbed } from '../utils/embeds';
+import { discordTime, kenesEmbed, truncate } from '../utils/embeds';
 import { channelConfigKey, getCategory, getRoleIds, getTextChannel } from '../utils/guildResolver';
 import { createLogger } from '../utils/logger';
 import { categoryOverwrites, contextFromGuild, hasAnyRole, isGuildOwner, ticketOverwrites } from '../utils/permissions';
 import { buildTicketSelectRow } from './contentBuilders';
+import {
+  buildCannedResponseEmbed,
+  buildCannedSelectRow,
+  buildSteamIdScanEmbed,
+  CANNED_BY_KEY,
+  clearTicketAutoState,
+  isNightHoursTR,
+  NIGHT_HOURS_NOTICE,
+} from './ticketAutoReplyService';
 import {
   buildConversationPreview,
   buildTranscriptAttachment,
@@ -52,7 +73,72 @@ const CATEGORY_FOR: Record<'cat_aktifDestek' | 'cat_arsiv', { name: string; acce
   cat_arsiv: { name: '🗄️ DESTEK ARŞİVİ (Kapalı Talepler)', access: 'archive' },
 };
 
-/** Kategori silinmişse yeniden oluşturur (kurulum yapılmamış sunucular için de güvenli). */
+/* ------------------------------------------------------------------ */
+/* #1 Kategoriye özel açılış formu (Modal) tanımları                   */
+/* ------------------------------------------------------------------ */
+
+interface ModalFieldSpec {
+  id: string;
+  label: string;
+  placeholder: string;
+  style: TextInputStyle;
+  required: boolean;
+  maxLength: number;
+}
+
+const MODAL_SPECS: Record<TicketTypeKey, { title: string; fields: readonly ModalFieldSpec[] }> = {
+  temsilci: {
+    title: 'Sunucu Temsilcisi Kayıt Formu',
+    fields: [
+      { id: 'sunucu', label: 'Sunucu Adı ve Etiketi', placeholder: 'Örn: [ÇB] Çay Bahçesi', style: TextInputStyle.Short, required: true, maxLength: 100 },
+      { id: 'battlemetrics', label: 'BattleMetrics Bağlantısı', placeholder: 'https://www.battlemetrics.com/servers/squad/...', style: TextInputStyle.Short, required: true, maxLength: 250 },
+      { id: 'steamid', label: 'SteamID64 Numaranız', placeholder: '7656119xxxxxxxxxx (17 haneli)', style: TextInputStyle.Short, required: true, maxLength: 32 },
+      { id: 'not', label: 'Sunucudaki Göreviniz ve Ek Bilgi', placeholder: 'Baş Yönetici / Admin • Sunucu yönetimi onayı hakkında notunuz…', style: TextInputStyle.Paragraph, required: false, maxLength: 800 },
+    ],
+  },
+  klan: {
+    title: 'Klan Temsilcisi Kayıt Formu',
+    fields: [
+      { id: 'klan', label: 'Klan Adı ve Etiketi', placeholder: 'Örn: [TRK] Türk Birliği', style: TextInputStyle.Short, required: true, maxLength: 100 },
+      { id: 'detay', label: 'Aktif Üye Sayısı ve Discord Daveti', placeholder: 'Örn: 35 aktif üye • discord.gg/ornek', style: TextInputStyle.Short, required: true, maxLength: 250 },
+      { id: 'steamid', label: 'SteamID64 Numaranız', placeholder: '7656119xxxxxxxxxx (17 haneli)', style: TextInputStyle.Short, required: true, maxLength: 32 },
+      { id: 'not', label: 'Klandaki Göreviniz ve Kuruluş Tarihi', placeholder: 'Klan Lideri / Temsilci • Eklemek istediğiniz bilgiler…', style: TextInputStyle.Paragraph, required: false, maxLength: 800 },
+    ],
+  },
+  destek: {
+    title: 'Destek / Şikayet & Kanıt Formu',
+    fields: [
+      { id: 'konu', label: 'Konu Başlığı', placeholder: 'Örn: Oyuncu Şikâyeti / Ortak Ban İtirazı / DDoS Bildirimi', style: TextInputStyle.Short, required: true, maxLength: 120 },
+      { id: 'sunucu_zaman', label: 'İlgili Sunucu ve Olay Zamanı', placeholder: 'Örn: Çay Bahçesi • 03.12 21:30 (varsa)', style: TextInputStyle.Short, required: false, maxLength: 120 },
+      { id: 'steamid', label: 'İlgili SteamID64 (Varsa)', placeholder: '7656119xxxxxxxxxx (otomatik ortak ban taraması yapılır)', style: TextInputStyle.Short, required: false, maxLength: 64 },
+      { id: 'detay', label: 'Olay Ayrıntısı ve Kanıt Bağlantıları', placeholder: 'Olayı kısaca anlatın; varsa klip / ekran görüntüsü linklerini ekleyin…', style: TextInputStyle.Paragraph, required: true, maxLength: 1000 },
+    ],
+  },
+};
+
+export function buildTicketModal(typeKey: TicketTypeKey): ModalBuilder {
+  const spec = MODAL_SPECS[typeKey];
+  const modal = new ModalBuilder().setCustomId(`ticket:modal:${typeKey}`).setTitle(spec.title);
+  for (const f of spec.fields) {
+    modal.addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
+          .setCustomId(f.id)
+          .setLabel(f.label)
+          .setPlaceholder(f.placeholder)
+          .setStyle(f.style)
+          .setRequired(f.required)
+          .setMaxLength(f.maxLength),
+      ),
+    );
+  }
+  return modal;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kanal / kontrol satırı yardımcıları                                 */
+/* ------------------------------------------------------------------ */
+
 async function ensureCategory(guild: Guild, key: 'cat_aktifDestek' | 'cat_arsiv'): Promise<CategoryChannel> {
   const existing = getCategory(guild, key);
   if (existing) return existing;
@@ -68,7 +154,6 @@ async function ensureCategory(guild: Guild, key: 'cat_aktifDestek' | 'cat_arsiv'
   return created;
 }
 
-/** #ticket-arsiv-log kanalını bulur; yoksa arşiv kategorisi altında oluşturur. */
 async function ensureArchiveLogChannel(guild: Guild): Promise<TextChannel | null> {
   const existing = getTextChannel(guild, 'ticketArsivLog');
   if (existing) return existing;
@@ -79,7 +164,7 @@ async function ensureArchiveLogChannel(guild: Guild): Promise<TextChannel | null
       name: 'ticket-arsiv-log',
       type: ChannelType.GuildText,
       parent: archiveCategory.id,
-      topic: '📑 Kapatılan destek taleplerinin sohbet dökümleri (transcript) ve teslim kayıtları.',
+      topic: '📑 Kapatılan destek taleplerinin sohbet dökümleri (.txt transcript) ve teslim kayıtları.',
       permissionOverwrites: categoryOverwrites(contextFromGuild(guild, me.id), 'archive'),
       reason: 'Squad Türk Keneşi ticket arşiv log kanalı',
     });
@@ -91,8 +176,8 @@ async function ensureArchiveLogChannel(guild: Guild): Promise<TextChannel | null
   }
 }
 
-function ticketControlsRow(ticketId: number, disabled = false) {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+function ticketControlsRow(ticketId: number, disabled = false): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`ticket:call:${ticketId}`)
       .setLabel('Yetkili Çağır')
@@ -108,12 +193,36 @@ function ticketControlsRow(ticketId: number, disabled = false) {
   );
 }
 
-function canManage(interaction: ButtonInteraction<'cached'>, ticket: TicketRecord): boolean {
-  const type = TICKET_BY_KEY.get(ticket.type);
-  return isGuildOwner(interaction.member) || (type ? hasAnyRole(interaction.member, type.staffRoles) : false);
+function ticketControlRows(ticketId: number, disabled = false): ActionRowBuilder<MessageActionRowComponentBuilder>[] {
+  return [ticketControlsRow(ticketId, disabled), buildCannedSelectRow(ticketId, disabled)];
 }
 
-export async function openTicket(
+/** #7 Kapanış DM kartındaki 1–5 yıldız memnuniyet değerlendirme satırı. */
+export function buildRatingButtonsRow(ticketId: number, selectedStars?: number): ActionRowBuilder<ButtonBuilder> {
+  const locked = selectedStars !== undefined;
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    [1, 2, 3, 4, 5].map((stars) =>
+      new ButtonBuilder()
+        .setCustomId(`ticket:rate:${ticketId}:${stars}`)
+        .setLabel(`${stars}`)
+        .setEmoji('⭐')
+        .setStyle(selectedStars === stars ? ButtonStyle.Success : ButtonStyle.Secondary)
+        .setDisabled(locked),
+    ),
+  );
+}
+
+function canManageMember(member: GuildMember, ticket: TicketRecord): boolean {
+  const type = TICKET_BY_KEY.get(ticket.type);
+  return isGuildOwner(member) || (type ? hasAnyRole(member, type.staffRoles) : false);
+}
+
+/* ------------------------------------------------------------------ */
+/* #1 Ticket açılış akışı (Menü → Modal → Oda)                         */
+/* ------------------------------------------------------------------ */
+
+/** Menüden/butondan kategori seçildiğinde önce açık talep kontrolü yapıp Modal açar. */
+export async function promptTicketModal(
   interaction: ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>,
   typeKey: string,
 ): Promise<void> {
@@ -122,13 +231,36 @@ export async function openTicket(
     await interaction.reply({ content: '⚠️ Bilinmeyen talep türü.', flags: MessageFlags.Ephemeral });
     return;
   }
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const { guild, user } = interaction;
 
-  // Açılır menüden seçim yapıldıysa menüyü varsayılan haline sıfırla (tekrar seçilebilsin).
+  const existing = ticketRepository.findOpen(interaction.guildId, interaction.user.id, type.key);
+  if (existing) {
+    const channel = existing.channel_id ? interaction.guild.channels.cache.get(existing.channel_id) : undefined;
+    if (channel) {
+      await interaction.reply({ content: `ℹ️ Bu kategoride zaten açık bir talebiniz var: ${channel}`, flags: MessageFlags.Ephemeral });
+      if (interaction.isStringSelectMenu()) {
+        await interaction.message.edit({ components: [buildTicketSelectRow()] }).catch(() => undefined);
+      }
+      return;
+    }
+    ticketRepository.close(existing.id, 'system:missing-channel');
+  }
+
+  await interaction.showModal(buildTicketModal(type.key));
   if (interaction.isStringSelectMenu()) {
     await interaction.message.edit({ components: [buildTicketSelectRow()] }).catch(() => undefined);
   }
+}
+
+/** Modal gönderildiğinde form yanıtlarıyla birlikte özel ticket odasını açar. */
+export async function submitTicketModal(interaction: ModalSubmitInteraction<'cached'>, typeKey: string): Promise<void> {
+  const type = TICKET_BY_KEY.get(typeKey as TicketTypeKey);
+  if (!type) {
+    await interaction.reply({ content: '⚠️ Bilinmeyen talep türü.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const { guild, user } = interaction;
 
   const existing = ticketRepository.findOpen(guild.id, user.id, type.key);
   if (existing) {
@@ -138,6 +270,14 @@ export async function openTicket(
       return;
     }
     ticketRepository.close(existing.id, 'system:missing-channel');
+  }
+
+  // Form yanıtlarını topla
+  const spec = MODAL_SPECS[type.key];
+  const formAnswers: { label: string; value: string }[] = [];
+  for (const f of spec.fields) {
+    const raw = interaction.fields.getTextInputValue(f.id)?.trim();
+    if (raw) formAnswers.push({ label: f.label, value: raw });
   }
 
   const ticket = ticketRepository.create(guild.id, user.id, type.key);
@@ -157,19 +297,29 @@ export async function openTicket(
 
     const bundle = new AssetBundle();
     const embed = kenesEmbed(COLORS.info)
-      .setTitle(`${type.emoji} ${type.label} — Talep #${ticket.id}`)
+      .setTitle(`${type.emoji} ${type.label} — Talep #${String(ticket.id).padStart(4, '0')}`)
       .setDescription(
         [
           `Hoş geldin ${user}! ${type.intro}`,
-          '',
-          '**Lütfen aşağıdaki bilgileri bu odaya yazın:**',
-          ...type.checklist.map((c) => `• ${c}`),
           '',
           '🔔 Yetkililere bildirim göndermek için **`Yetkili Çağır`** butonunu kullanabilirsiniz.',
           '🔒 İşiniz bittiğinde **`Talebi Kapat & Arşivle`** butonuna basın (sohbet dökümü tarafınıza DM ile gönderilecektir).',
         ].join('\n'),
       )
-      .addFields({ name: 'Açılış', value: discordTime(ticket.created_at), inline: true });
+      .addFields(
+        ...formAnswers.map((a) => ({
+          name: `📋 ${a.label}`,
+          value: truncate(a.value, 1024),
+          inline: a.value.length <= 45,
+        })),
+        { name: '📅 Açılış', value: discordTime(ticket.created_at), inline: true },
+      );
+
+    // #6 Gece saatleri (02:00 – 09:00 TR) otomatik bilgilendirmesi
+    if (isNightHoursTR(ticket.created_at)) {
+      embed.addFields({ name: '🌙 Gece Saatleri Bilgilendirmesi', value: NIGHT_HOURS_NOTICE });
+    }
+
     const logo = bundle.use('kenesLogo');
     if (logo) embed.setThumbnail(logo);
 
@@ -178,11 +328,18 @@ export async function openTicket(
       content: `${user} ${staffIds.map((id) => `<@&${id}>`).join(' ')}`.trim(),
       embeds: [embed],
       files: bundle.files,
-      components: [ticketControlsRow(ticket.id)],
+      components: ticketControlRows(ticket.id),
       allowedMentions: { users: [user.id], roles: staffIds },
     });
 
-    await interaction.editReply(`✅ Talebiniz oluşturuldu: ${channel}`);
+    // #2 Form içine SteamID64 yazıldıysa açılışta anında ortak ban + BattleMetrics taraması yap
+    const combinedFormText = formAnswers.map((a) => a.value).join(' ');
+    const steamScan = buildSteamIdScanEmbed(guild, ticket.id, combinedFormText);
+    if (steamScan) {
+      await channel.send({ embeds: [steamScan], allowedMentions: { parse: [] } }).catch(() => undefined);
+    }
+
+    await interaction.editReply(`✅ Talebiniz form bilgilerinizle birlikte oluşturuldu: ${channel}`);
   } catch (err) {
     ticketRepository.delete(ticket.id);
     log.error('Ticket oluşturulamadı', err);
@@ -190,7 +347,10 @@ export async function openTicket(
   }
 }
 
-/** Ticket odasında yetkili ekibi etiketleyerek çağırır (5 dk spam korumalı). */
+/* ------------------------------------------------------------------ */
+/* Yetkili çağırma ve #4 Hazır cevaplar                                */
+/* ------------------------------------------------------------------ */
+
 export async function callStaff(interaction: ButtonInteraction<'cached'>, ticketId: number): Promise<void> {
   const ticket = ticketRepository.get(ticketId);
   if (!ticket || ticket.guild_id !== interaction.guildId) {
@@ -201,7 +361,7 @@ export async function callStaff(interaction: ButtonInteraction<'cached'>, ticket
     await interaction.reply({ content: 'ℹ️ Bu talep kapatılmış; yetkili çağrılamaz.', flags: MessageFlags.Ephemeral });
     return;
   }
-  if (ticket.user_id !== interaction.user.id && !canManage(interaction, ticket)) {
+  if (ticket.user_id !== interaction.user.id && !canManageMember(interaction.member, ticket)) {
     await interaction.reply({ content: '⛔ Bu odada yalnızca talep sahibi veya yetkili ekip çağrı yapabilir.', flags: MessageFlags.Ephemeral });
     return;
   }
@@ -243,13 +403,57 @@ export async function callStaff(interaction: ButtonInteraction<'cached'>, ticket
   });
 }
 
+/** #4 Yetkili hazır cevap menüsünden şablon yanıt gönderir (yalnızca yetkililer). */
+export async function sendCannedResponse(
+  interaction: StringSelectMenuInteraction<'cached'>,
+  ticketId: number,
+  templateKey: string,
+): Promise<void> {
+  const ticket = ticketRepository.get(ticketId);
+  if (!ticket || ticket.guild_id !== interaction.guildId) {
+    await interaction.reply({ content: '⚠️ Talep kaydı bulunamadı.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (!canManageMember(interaction.member, ticket)) {
+    await interaction.reply({ content: '⛔ Hazır cevap menüsünü yalnızca yetkili ekip kullanabilir.', flags: MessageFlags.Ephemeral });
+    await interaction.message.edit({ components: ticketControlRows(ticket.id, ticket.status !== 'OPEN') }).catch(() => undefined);
+    return;
+  }
+  if (ticket.status !== 'OPEN') {
+    await interaction.reply({ content: 'ℹ️ Bu talep kapatılmış.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const template = CANNED_BY_KEY.get(templateKey);
+  if (!template) {
+    await interaction.reply({ content: '⚠️ Geçersiz hazır cevap şablonu.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const channel = interaction.channel;
+  if (!channel || channel.type !== ChannelType.GuildText) return;
+
+  await interaction.reply({ content: `✅ Hazır cevap gönderildi: **${template.label}**`, flags: MessageFlags.Ephemeral });
+  await interaction.message.edit({ components: ticketControlRows(ticket.id, false) }).catch(() => undefined);
+
+  await channel.send({
+    content: `<@${ticket.user_id}>`,
+    embeds: [buildCannedResponseEmbed(template, interaction.member)],
+    allowedMentions: { users: [ticket.user_id] },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Kapatma, .txt transcript, DM + #ticket-arsiv-log ve #7 Puanlama     */
+/* ------------------------------------------------------------------ */
+
 export async function closeTicket(interaction: ButtonInteraction<'cached'>, ticketId: number): Promise<void> {
   const ticket = ticketRepository.get(ticketId);
   if (!ticket || ticket.guild_id !== interaction.guildId) {
     await interaction.reply({ content: '⚠️ Talep kaydı bulunamadı.', flags: MessageFlags.Ephemeral });
     return;
   }
-  if (ticket.user_id !== interaction.user.id && !canManage(interaction, ticket)) {
+  if (ticket.user_id !== interaction.user.id && !canManageMember(interaction.member, ticket)) {
     await interaction.reply({ content: '⛔ Bu talebi yalnızca açan kişi veya yetkili ekip kapatabilir.', flags: MessageFlags.Ephemeral });
     return;
   }
@@ -266,7 +470,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
 
   closingTickets.add(ticket.id);
   try {
-    await interaction.update({ components: [ticketControlsRow(ticket.id, true)] });
+    await interaction.update({ components: ticketControlRows(ticket.id, true) });
     const statusMsg = await channel
       .send('📑 Sohbet dökümü (transcript) hazırlanıyor, lütfen bekleyin…')
       .catch(() => null);
@@ -276,7 +480,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
     const ticketLabel = type ? `${type.emoji} ${type.label}` : ticket.type;
     const opener = await interaction.client.users.fetch(ticket.user_id).catch(() => null);
 
-    // 1) Kanaldaki tüm mesajları kronolojik sırayla topla (kapatma bildirimini hariç tut) ve temiz .txt üret
+    // 1) Kanaldaki tüm mesajları kronolojik sırayla topla ve temiz .txt üret
     const exclude = new Set<string>(statusMsg ? [statusMsg.id] : []);
     const messages = await collectChannelMessages(channel, exclude);
     const transcriptText = renderTicketTranscriptText(
@@ -297,7 +501,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
     );
     const preview = buildConversationPreview(messages);
 
-    // 2) Talebi açan kullanıcıya DM ile özet kart + temiz .txt sohbet dökümü gönder (kapalı DM'de çökmez)
+    // 2) Talebi açan kullanıcıya DM ile özet kart + .txt transcript + 1-5 yıldız puanlama gönder
     let dmStatus = '✅ Kullanıcıya DM ile iletildi.';
     if (opener) {
       try {
@@ -308,6 +512,8 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
             [
               `**${interaction.guild.name}** sunucusundaki talebiniz kapatıldı.`,
               'Konuşmanın tamamını ekteki **`.txt` sohbet dökümü** dosyasında doğrudan okuyabilirsiniz.',
+              '',
+              '⭐ Aldığınız destek hizmetini aşağıdaki yıldızlara basarak **1–5 arası** değerlendirebilirsiniz:',
             ].join('\n'),
           )
           .addFields(
@@ -321,7 +527,11 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
         const dmLogo = dmBundle.use('kenesLogo');
         if (dmLogo) dmEmbed.setThumbnail(dmLogo);
         const dmTranscript = buildTranscriptAttachment(ticket.id, ticket.type, transcriptText);
-        await opener.send({ embeds: [dmEmbed], files: [...dmBundle.files, dmTranscript.attachment] });
+        await opener.send({
+          embeds: [dmEmbed],
+          files: [...dmBundle.files, dmTranscript.attachment],
+          components: [buildRatingButtonsRow(ticket.id)],
+        });
       } catch (err) {
         dmStatus = "⚠️ Kullanıcının DM'leri kapalı olduğu için iletilemedi.";
         log.info(`Talep #${ticket.id} transcripti DM ile gönderilemedi (${ticket.user_id}): ${(err as Error).message}`);
@@ -330,7 +540,7 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
       dmStatus = "⚠️ Kullanıcıya ulaşılamadığı (veya DM'leri kapalı olduğu) için iletilemedi.";
     }
 
-    // 3) #ticket-arsiv-log kanalına özet kart + temiz .txt sohbet dökümü kaydet
+    // 3) #ticket-arsiv-log kanalına özet kart + temiz .txt sohbet dökümü kaydet ve mesaj ID'sini sakla
     const logChannel = await ensureArchiveLogChannel(interaction.guild);
     if (logChannel) {
       try {
@@ -346,16 +556,18 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
             { name: 'DM Teslim Durumu', value: dmStatus },
             { name: 'Açılış', value: discordTime(ticket.created_at), inline: true },
             { name: 'Kapanış', value: discordTime(closedAt), inline: true },
+            { name: '⭐ Memnuniyet Puanı', value: '*Henüz değerlendirilmedi*', inline: true },
             { name: '💬 Konuşma Özeti', value: preview },
           );
         const logLogo = logBundle.use('kenesLogo');
         if (logLogo) logEmbed.setThumbnail(logLogo);
         const logTranscript = buildTranscriptAttachment(ticket.id, ticket.type, transcriptText);
-        await logChannel.send({
+        const logMsg = await logChannel.send({
           embeds: [logEmbed],
           files: [...logBundle.files, logTranscript.attachment],
           allowedMentions: { parse: [] },
         });
+        ticketRepository.setLogMessage(ticket.id, logChannel.id, logMsg.id);
       } catch (err) {
         log.error(`Talep #${ticket.id} arşivi #ticket-arsiv-log kanalına gönderilemedi`, err);
       }
@@ -363,9 +575,10 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
       log.warn(`Talep #${ticket.id} için arşiv log kanalı bulunamadı.`);
     }
 
-    // 4) SQLite veritabanında ticket durumunu CLOSED yap
+    // 4) SQLite veritabanında ticket durumunu CLOSED yap ve bellek önbelleğini temizle
     ticketRepository.close(ticket.id, interaction.user.id);
     callCooldowns.delete(ticket.id);
+    clearTicketAutoState(ticket.id);
 
     // 5) 5 saniye sonra kanalı sil
     await channel
@@ -387,6 +600,54 @@ export async function closeTicket(interaction: ButtonInteraction<'cached'>, tick
   }
 }
 
+/** #7 DM üzerinden gelen 1–5 yıldız memnuniyet puanını kaydedip #ticket-arsiv-log kaydını günceller. */
+export async function handleTicketRating(interaction: ButtonInteraction, ticketId: number, stars: number): Promise<void> {
+  if (stars < 1 || stars > 5) return;
+  const ticket = ticketRepository.get(ticketId);
+  if (!ticket) {
+    await interaction.reply({ content: '⚠️ Talep kaydı bulunamadı.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (interaction.user.id !== ticket.user_id) {
+    await interaction.reply({ content: '⛔ Bu değerlendirmeyi yalnızca talebi açan kişi yapabilir.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (!ticketRepository.setRating(ticket.id, stars)) {
+    await interaction.reply({ content: `ℹ️ Bu talep için değerlendirmenizi zaten göndermiştiniz (**${ticket.rating}/5**).`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const starsVisual = `${'⭐'.repeat(stars)}${'☆'.repeat(5 - stars)} (**${stars}/5**)`;
+  await interaction.update({ components: [buildRatingButtonsRow(ticket.id, stars)] });
+  await interaction.followUp({
+    content: `🙏 Geri bildiriminiz için teşekkür ederiz! Puanınız kaydedildi: ${starsVisual}`,
+    flags: MessageFlags.Ephemeral,
+  });
+
+  // #ticket-arsiv-log mesajındaki memnuniyet alanını canlı güncelle
+  if (ticket.log_channel_id && ticket.log_message_id) {
+    try {
+      const logChannel = await interaction.client.channels.fetch(ticket.log_channel_id);
+      if (logChannel?.isTextBased()) {
+        const logMsg = await logChannel.messages.fetch(ticket.log_message_id);
+        const existingEmbed = logMsg.embeds[0];
+        if (existingEmbed) {
+          const updated = EmbedBuilder.from(existingEmbed);
+          const fields = [...(updated.data.fields ?? [])];
+          const idx = fields.findIndex((f) => f.name.includes('Memnuniyet Puanı'));
+          const ratingField = { name: '⭐ Memnuniyet Puanı', value: starsVisual, inline: true };
+          if (idx >= 0) fields[idx] = ratingField;
+          else fields.push(ratingField);
+          updated.setFields(fields);
+          await logMsg.edit({ embeds: [updated] });
+        }
+      }
+    } catch (err) {
+      log.warn(`Talep #${ticket.id} memnuniyet puanı #ticket-arsiv-log mesajına işlenemedi`, err);
+    }
+  }
+}
+
 /** Eski sürümden kalan arşiv kanallarındaki silme butonu için geriye dönük destek. */
 export async function deleteTicket(interaction: ButtonInteraction<'cached'>, ticketId: number): Promise<void> {
   const ticket = ticketRepository.get(ticketId);
@@ -394,7 +655,7 @@ export async function deleteTicket(interaction: ButtonInteraction<'cached'>, tic
     await interaction.reply({ content: '⚠️ Talep kaydı bulunamadı.', flags: MessageFlags.Ephemeral });
     return;
   }
-  if (!canManage(interaction, ticket)) {
+  if (!canManageMember(interaction.member, ticket)) {
     await interaction.reply({ content: '⛔ Arşivlenmiş talepleri yalnızca yetkili ekip silebilir.', flags: MessageFlags.Ephemeral });
     return;
   }

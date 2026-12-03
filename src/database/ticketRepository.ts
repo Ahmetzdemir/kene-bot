@@ -13,6 +13,10 @@ export interface TicketRecord {
   created_at: number;
   closed_at: number | null;
   closed_by: string | null;
+  log_channel_id: string | null;
+  log_message_id: string | null;
+  rating: number | null;
+  rated_at: number | null;
 }
 
 export const ticketRepository = {
@@ -33,8 +37,26 @@ export const ticketRepository = {
       .get(guildId, userId, type) as TicketRecord | undefined;
   },
 
+  findOpenByChannel(channelId: string): TicketRecord | undefined {
+    return db
+      .prepare(`SELECT * FROM tickets WHERE channel_id = ? AND status = 'OPEN' ORDER BY id DESC LIMIT 1`)
+      .get(channelId) as TicketRecord | undefined;
+  },
+
   setChannel(id: number, channelId: string): void {
     db.prepare('UPDATE tickets SET channel_id = ? WHERE id = ?').run(channelId, id);
+  },
+
+  setLogMessage(id: number, logChannelId: string, logMessageId: string): void {
+    db.prepare('UPDATE tickets SET log_channel_id = ?, log_message_id = ? WHERE id = ?').run(logChannelId, logMessageId, id);
+  },
+
+  /** DM üzerinden gelen 1–5 memnuniyet puanını kaydeder (yalnızca bir kez). */
+  setRating(id: number, rating: number): boolean {
+    const res = db
+      .prepare('UPDATE tickets SET rating = ?, rated_at = ? WHERE id = ? AND rating IS NULL')
+      .run(rating, now(), id);
+    return res.changes > 0;
   },
 
   /** Açık talebi CLOSED olarak kapatır; zaten kapalıysa false döner. */

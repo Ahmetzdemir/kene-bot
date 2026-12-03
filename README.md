@@ -75,7 +75,7 @@ Proje kök dizinindeki `assets/` klasörüne görsellerinizi koyduğunuzda bot b
 - Bir Discord Bot uygulaması ([Discord Developer Portal](https://discord.com/developers/applications))
 
 ### 2. Discord Developer Portal Ayarları
-1. **Bot > Privileged Gateway Intents** bölümünden **SERVER MEMBERS INTENT** seçeneğini **AÇIN** *(yeni üyelere otomatik rol verme, hoş geldin mesajı ve başkanlık seçiminde seçmen sayımı için zorunludur)*.
+1. **Bot > Privileged Gateway Intents** bölümünden **SERVER MEMBERS INTENT** ve **MESSAGE CONTENT INTENT** seçeneklerini **AÇIN** *(otomatik rol, hoş geldin mesajı, başkanlık seçmen sayımı ve ticket içi SteamID64/SSS otomatik yanıtları için zorunludur)*.
 2. **OAuth2 > URL Generator** bölümünde:
    - **Scopes:** `bot`, `applications.commands`
    - **Bot Permissions:** `Administrator` *(sunucu sıfırlama ve tüm kategori/rol/izin kurulumu için gereklidir)*
@@ -132,10 +132,13 @@ npm start
 | `/ticket-panel-kur` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#destek-ve-basvuru` panelini (ve istenirse `#kenes-tuzugu-bitig` sabit mesajını) yeniden kurar. |
 | `/ban-sorgula` | Herkes | Tüm kanallar | `steam_id64` veya `oyuncu_adi` ile ortak ban veritabanını sorgular. |
 
-### Ticket Sistemi, Yetkili Çağırma ve Sohbet Dökümü (Transcript)
-- `#destek-ve-basvuru` kanalında **seçilebilir açılır liste (`Select Menu`)** üzerinden kategori seçildiğinde kullanıcıya ve ilgili yetkili ekibe özel oda açılır.
-- Açılan oda içinde spam korumalı (5 dakika bekleme süreli) **`🔔 Yetkili Çağır`** butonu ve **`🔒 Talebi Kapat & Arşivle`** butonu bulunur.
-- Talep kapatıldığında kanaldaki tüm mesajlar (tarih/saat, kullanıcı adı/ID, içerik ve dosya bağlantıları) Discord'da doğrudan okunabilir düzenli bir **`.txt` sohbet dökümüne** çevrilir; konuşma özetiyle birlikte talebi açan kullanıcıya **DM** olarak (DM kapalıysa hata vermeden loga not düşülür) ve `#ticket-arsiv-log` kanalına gönderilir, DB durumu `CLOSED` yapılır ve oda **5 saniye** sonra silinir.
+### Ticket Sistemi, Otomatik Yanıtlar ve Sohbet Dökümü (Transcript)
+- **Açılır Menü & Ön Bilgi Formu (Modal):** `#destek-ve-basvuru` kanalındaki açılır listeden konu seçildiğinde kategoriye özel kısa bir form açılır; bilgiler doldurulduğunda oda düzenli bir özet kartıyla açılır.
+- **Gece Saatleri Bilgilendirmesi:** **02:00 – 09:00 (TR)** arasında açılan taleplerin açılış kartına otomatik gece bilgilendirme notu eklenir.
+- **Otomatik SteamID64 & Ortak Ban Tarayıcısı:** Hem açılış formunda hem oda içi mesajlarda `7656119...` SteamID64 yazıldığında bot otomatik ortak ban veritabanını sorgular; Steam profili ve BattleMetrics arama bağlantısını paylaşır.
+- **Akıllı Anahtar Kelime Ön Cevapları:** Talep sahibinin ilk mesajındaki konulara (`steamid`, `ban itiraz`, `hile/tk/şikayet`, `ddos`, `turnuva`) göre oda başına en fazla 1 kez yönlendirici ön bilgi gönderilir.
+- **Yetkili Çağırma & Hazır Cevaplar:** Oda içinde spam korumalı (5 dk) **`🔔 Yetkili Çağır`** butonu, **`🔒 Talebi Kapat & Arşivle`** butonu ve yalnızca yetkililerin kullanabildiği **Hazır Cevap (`Canned Responses`)** menüsü bulunur.
+- **Temiz `.txt` Transcript & DM Memnuniyet Puanı:** Talep kapatıldığında kanaldaki tüm mesajlar Discord'da doğrudan okunabilir `.txt` dökümüne dönüştürülür, konuşma özeti ve **1–5 yıldız memnuniyet butonlarıyla** kullanıcıya DM atılır (DM kapalıysa loga not düşülür), `#ticket-arsiv-log` kanalına kaydedilir, DB durumu `CLOSED` yapılır ve oda 5 saniye sonra silinir. Kullanıcının DM'de verdiği yıldız puanı `#ticket-arsiv-log` kaydına canlı işlenir.
 
 ---
 

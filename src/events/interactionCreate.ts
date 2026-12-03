@@ -1,15 +1,24 @@
 /**
  * Merkezi etkileşim yönlendiricisi:
- * - Slash komutları (ChatInputCommand)
+ * - Slash komutları (merkezi yetki + #kenes-komut-odasi middleware'i ile)
  * - Autocomplete (assets/ yerel görsel önerileri)
- * - Kalıcı butonlar (ticket, 5/5 öneri oylaması, 4/5 başkanlık seçimi)
- * - Modal formları (veto gerekçesi)
+ * - Seçilebilir menüler (ticket kategorisi seçimi, yetkili hazır cevapları)
+ * - Kalıcı butonlar (DM memnuniyet puanı, ticket yetkili çağırma/kapatma, 5/5 oylama, 4/5 seçim)
+ * - Modal formları (ticket ön başvuru formu, veto gerekçesi)
  */
 import { Events, MessageFlags, type Client, type Interaction } from 'discord.js';
 import { commandMap } from '../commands';
 import { handleElectionButton } from '../services/electionService';
 import { handleProposalButton, handleProposalModal } from '../services/proposalService';
-import { callStaff, closeTicket, deleteTicket, openTicket } from '../services/ticketService';
+import {
+  callStaff,
+  closeTicket,
+  deleteTicket,
+  handleTicketRating,
+  promptTicketModal,
+  sendCannedResponse,
+  submitTicketModal,
+} from '../services/ticketService';
 import { scanAssetFiles } from '../utils/assetLoader';
 import { safeReply } from '../utils/embeds';
 import { createLogger } from '../utils/logger';
@@ -51,31 +60,45 @@ export function registerInteractionEvent(client: Client): void {
           await interaction.reply({ content: '⚠️ Bilinmeyen komut.', flags: MessageFlags.Ephemeral });
           return;
         }
-        // Merkezi yetki ve #kenes-komut-odasi middleware denetimi
         if (!(await enforceCommandAccess(interaction, command.policy))) return;
         await command.execute(interaction);
         return;
       }
 
-      /* 3) Seçilebilir menüler (ticket kategorisi seçimi) -------------- */
+      /* 3) Seçilebilir menüler (destek kategorisi & hazır cevaplar) ---- */
       if (interaction.isStringSelectMenu()) {
         if (!interaction.inCachedGuild()) return;
-        if (interaction.customId === 'ticket:select' && interaction.values[0]) {
-          return await openTicket(interaction, interaction.values[0]);
+        const [scope, action, arg1] = interaction.customId.split(':');
+
+        if (scope === 'ticket' && action === 'select' && interaction.values[0]) {
+          return await promptTicketModal(interaction, interaction.values[0]);
+        }
+        if (scope === 'ticket' && action === 'canned' && interaction.values[0]) {
+          const id = parsePositiveInt(arg1);
+          if (id) return await sendCannedResponse(interaction, id, interaction.values[0]);
         }
         return;
       }
 
       /* 4) Kalıcı butonlar --------------------------------------------- */
       if (interaction.isButton()) {
-        if (!interaction.inCachedGuild()) return;
         const [scope, action, arg1, arg2] = interaction.customId.split(':');
+
+        // #7 DM üzerinden gelen memnuniyet değerlendirmesi (sunucu dışında çalışır!)
+        if (scope === 'ticket' && action === 'rate') {
+          const id = parsePositiveInt(arg1);
+          const stars = parsePositiveInt(arg2);
+          if (id && stars) return await handleTicketRating(interaction, id, stars);
+          return;
+        }
+
+        if (!interaction.inCachedGuild()) return;
 
         // /kenes-kur onay butonları kendi collector'ı tarafından işlenir
         if (scope === 'kur') return;
 
         if (scope === 'ticket') {
-          if (action === 'open' && arg1) return await openTicket(interaction, arg1);
+          if (action === 'open' && arg1) return await promptTicketModal(interaction, arg1);
           const id = parsePositiveInt(arg1);
           if (action === 'call' && id) return await callStaff(interaction, id);
           if (action === 'close' && id) return await closeTicket(interaction, id);
@@ -97,10 +120,14 @@ export function registerInteractionEvent(client: Client): void {
         return;
       }
 
-      /* 4) Modal formları ---------------------------------------------- */
+      /* 5) Modal formları ---------------------------------------------- */
       if (interaction.isModalSubmit()) {
         if (!interaction.inCachedGuild()) return;
         const [scope, action, arg1] = interaction.customId.split(':');
+
+        if (scope === 'ticket' && action === 'modal' && arg1) {
+          return await submitTicketModal(interaction, arg1);
+        }
         if (scope === 'oneri') {
           const id = parsePositiveInt(arg1);
           if (action && id) return await handleProposalModal(interaction, action, id);

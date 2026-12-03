@@ -22,7 +22,9 @@ runMigrations();
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers, // Otomatik rol, hoş geldin mesajı ve seçmen sayımı için gerekli (Server Members Intent)
+    GatewayIntentBits.GuildMembers, // Otomatik rol, hoş geldin mesajı ve seçmen sayımı (Server Members Intent)
+    GatewayIntentBits.GuildMessages, // Ticket içi SteamID64 tarayıcı ve anahtar kelime oto-cevapları
+    GatewayIntentBits.MessageContent, // Ticket içi mesaj içeriğini okumak için (Message Content Intent)
   ],
   partials: [Partials.GuildMember],
 });
