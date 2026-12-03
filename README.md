@@ -151,6 +151,7 @@ git push origin main --follow-tags
 | `/baskanlik-secimi sonuclandir` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | Açık başkanlık seçimini elle kapatır ve sonucu işler. |
 | `/ortak-ban-yayinla` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | SteamID64 doğrulamalı ortak ban kartını (isteğe bağlı `kanit_gorseli` ve oynatılabilir `.mp4`/`.mov`/`.webm` `video` ekiyle) `#halka-acik-ban-listesi` kanalında yayınlar ve SQLite'a kaydeder. |
 | `/yarlig-yayinla` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#yarlig-ve-duyurular` veya `#etkinlik-ve-toy-takvimi` kanalına logolu, isteğe bağlı afişli ve oynatılabilir `.mp4`/`.mov`/`.webm` `video` ekli duyuru yayınlar. |
+| `/tuzuk-duzenle` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#kenes-tuzugu-bitig` sabit tüzüğünün başlığını, metnini (Modal form ile) veya görselini düzenler ya da varsayılana sıfırlar. |
 | `/ticket-panel-kur` | `Keneş Başkanı` / Sunucu Sahibi | `#kenes-komut-odasi` | `#destek-ve-basvuru` panelini (ve istenirse `#kenes-tuzugu-bitig` sabit mesajını) yeniden kurar. |
 | `/ban-sorgula` | Herkes | Tüm kanallar | `steam_id64` veya `oyuncu_adi` ile ortak ban veritabanını sorgular. |
 

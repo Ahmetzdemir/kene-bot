@@ -1,6 +1,7 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from 'discord.js';
-import { buildCharterMessage, buildTicketPanel } from '../services/contentBuilders';
+import { buildTicketPanel } from '../services/contentBuilders';
 import { getTextChannel } from '../utils/guildResolver';
+import { refreshCharterInChannel } from './tuzukDuzenle';
 import type { SlashCommand } from './types';
 
 export const ticketPanelKurCommand: SlashCommand = {
@@ -36,16 +37,8 @@ export const ticketPanelKurCommand: SlashCommand = {
     }
 
     if (interaction.options.getBoolean('tuzugu_de_yenile')) {
-      const charterChannel = getTextChannel(interaction.guild, 'tuzuk');
-      if (charterChannel) {
-        const pins = await charterChannel.messages.fetchPins().catch(() => null);
-        for (const { message } of pins?.items ?? []) {
-          if (message.author.id === interaction.client.user.id) await message.delete().catch(() => undefined);
-        }
-        const charter = await charterChannel.send(buildCharterMessage(interaction.guild));
-        await charter.pin().catch(() => undefined);
-        lines.push(`✅ Keneş Bitigi yenilendi: ${charter.url}`);
-      } else lines.push('⚠️ Tüzük kanalı bulunamadı.');
+      const res = await refreshCharterInChannel(interaction.guild, interaction.client.user.id);
+      lines.push(res.ok ? `✅ Keneş Tüzüğü (Bitig) yenilendi: ${res.url}` : `⚠️ ${res.error}`);
     }
 
     await interaction.editReply(lines.join('\n'));

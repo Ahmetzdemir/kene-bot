@@ -6,6 +6,7 @@ import {
   ActionRowBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
+  type Attachment,
   type AttachmentBuilder,
   type EmbedBuilder,
   type Guild,
@@ -22,9 +23,14 @@ import {
   TICKET_TYPES,
   WORK_AREA_KEYS,
 } from '../config/kenesData';
-import { AssetBundle } from '../utils/assetLoader';
-import { kenesEmbed } from '../utils/embeds';
+import { configRepository } from '../database/configRepository';
+import { AssetBundle, getAssetByFileName } from '../utils/assetLoader';
+import { kenesEmbed, truncate } from '../utils/embeds';
 import { getTextChannel } from '../utils/guildResolver';
+
+export const DEFAULT_CHARTER_TITLE = `📜 Keneş Tüzüğü (Bitig) — ${KENES.shortName}`;
+export const CHARTER_TITLE_KEY = 'charter:title';
+export const CHARTER_BODY_KEY = 'charter:body';
 
 export interface MessagePayload {
   content?: string;
@@ -38,74 +44,95 @@ const mention = (guild: Guild, key: Parameters<typeof getTextChannel>[1]) => {
   return ch ? `<#${ch.id}>` : `#${key}`;
 };
 
-/** #kenes-tuzugu-bitig kanalına gönderilen sabit tüzük mesajı. */
-export function buildCharterMessage(guild: Guild): MessagePayload {
+export interface CharterBuildOptions {
+  customImage?: Attachment | null;
+  localAssetName?: string | null;
+}
+
+/** #kenes-tuzugu-bitig kanalına gönderilen sabit tüzük mesajı (özel metin varsa onu kullanır). */
+export function buildCharterMessage(guild: Guild, options: CharterBuildOptions = {}): MessagePayload {
   const bundle = new AssetBundle();
   const { numerator, denominator } = DECISION_RULES.presidentialRatio;
 
-  const main = kenesEmbed(COLORS.brand)
-    .setTitle(`📜 Keneş Bitigi (Tüzük Belgesi) — ${KENES.shortName}`)
-    .setDescription(
-      [
-        `**${KENES.fullName}**, Türk Squad topluluğunun sunucularını, klanlarını ve oyuncularını ortak bir çatı altında buluşturan gönüllü bir birliktir.`,
-        '',
-        'Bu bitig (belge), Keneş\'in (birliğin) işleyişini, karar alma usulünü ve görev dağılımını özetler.',
-      ].join('\n'),
-    )
-    .addFields(
-      {
-        name: '🏛️ Kurucu Sunucular Heyeti',
-        value: FOUNDER_SERVERS.map((f) => `• \`${f.tag}\` **${f.name}**`).join('\n'),
-        inline: true,
-      },
-      {
-        name: '👥 Teşkilat',
-        value: [
-          '• **Keneş Başkanı** — Koordinasyon ve öneri sorumlusu',
-          '• **Kurucu Sunucu Yöneticileri** — 5 sunucunun baş yöneticileri',
-          '• **Toy (Meclis) Temsilcileri** — Her üye sunucudan 3 temsilci',
-          '• **Klan Temsilcileri** — Katılımcı Türk Squad klanları',
-          '• **Planlama Ekibi** ve **Alan Sorumluları**',
+  const customTitle = configRepository.get(guild.id, CHARTER_TITLE_KEY)?.trim();
+  const customBody = configRepository.get(guild.id, CHARTER_BODY_KEY)?.trim();
+  const title = truncate(customTitle || DEFAULT_CHARTER_TITLE, 256);
+
+  const main = kenesEmbed(COLORS.brand).setTitle(title);
+
+  if (customBody) {
+    main.setDescription(truncate(customBody, 4096));
+  } else {
+    main
+      .setDescription(
+        [
+          `**${KENES.fullName}**, Türk Squad topluluğunun sunucularını, klanlarını ve oyuncularını ortak bir çatı altında buluşturan gönüllü bir birliktir.`,
+          '',
+          'Bu tüzük (Bitig), Keneş\'in (birliğin) işleyişini, karar alma usulünü ve görev dağılımını özetler.',
         ].join('\n'),
-        inline: true,
-      },
-      {
-        name: `🗳️ Başkanlık Seçimi (${numerator}/${denominator})`,
-        value: `Toy (meclis) ve klan temsilcilerinin oylarıyla yapılır. Seçilmek için oy hakkı bulunan temsilcilerin en az **${numerator}/${denominator} (%${Math.round((numerator / denominator) * 100)})** onayı gerekir.`,
-      },
-      {
-        name: `✅ Tamga & ⛔ Veto — ${DECISION_RULES.unanimityRequired}/${DECISION_RULES.unanimityRequired} Tam Oy Birliği`,
-        value: [
-          'Tüm **kararlar, etkinlikler ve ekip atamaları** Kurucu Sunucular Heyeti\'nde tam oy birliği ile kabul edilir.',
-          '• Her kurucu sunucu adına **1 oy** sayılır; onay oyu **Tamga (onay mührü)** olarak işlenir.',
-          '• **Tek Veto Durdurma Kuralı:** Kurucu sunucu yöneticilerinden **biri dahi** veto ederse öneri anında kilitlenir ve reddedilir.',
-          `• Kabul edilen kararlar ${mention(guild, 'duyuru')} kanalında **Yarlıg (resmî duyuru)** olarak yayınlanır.`,
-        ].join('\n'),
-      },
-      {
-        name: '🧭 7 Çalışma Alanı',
-        value: WORK_AREA_KEYS.map((k, i) => `${i + 1}. ${ROLE_BY_KEY.get(k)?.name ?? k}`).join('\n'),
-        inline: true,
-      },
-      {
-        name: '🔨 Ortak Ban',
-        value: `5 kurucu sunucuda kalıcı olarak banlanan oyuncular SteamID64, sebep ve kanıt özetiyle ${mention(guild, 'banListesi')} kanalında şeffaf biçimde yayınlanır. Herkes \`/ban-sorgula\` ile sorgulayabilir.`,
-        inline: true,
-      },
-      {
-        name: '📖 Söz Dağarcığı (Eski Türkçe → Güncel Türkçe)',
-        value: GLOSSARY.map((g) => `**${g.word}** — ${g.meaning}`).join(' • '),
-      },
-      {
-        name: '🎫 Başvuru & Destek',
-        value: `Temsilci kaydı, klan kaydı, şikâyet ve kanıt bildirimleri için ${mention(guild, 'destekPanel')} kanalındaki açılır menüyü kullanın.`,
-      },
-    );
+      )
+      .addFields(
+        {
+          name: '🏛️ Kurucu Sunucular Heyeti',
+          value: FOUNDER_SERVERS.map((f) => `• \`${f.tag}\` **${f.name}**`).join('\n'),
+          inline: true,
+        },
+        {
+          name: '👥 Teşkilat',
+          value: [
+            '• **Keneş Başkanı** — Koordinasyon ve öneri sorumlusu',
+            '• **Kurucu Sunucu Yöneticileri** — 5 sunucunun baş yöneticileri',
+            '• **Toy (Meclis) Temsilcileri** — Her üye sunucudan 3 temsilci',
+            '• **Klan Temsilcileri** — Katılımcı Türk Squad klanları',
+            '• **Planlama Ekibi** ve **Alan Sorumluları**',
+          ].join('\n'),
+          inline: true,
+        },
+        {
+          name: `🗳️ Başkanlık Seçimi (${numerator}/${denominator})`,
+          value: `Toy (meclis) ve klan temsilcilerinin oylarıyla yapılır. Seçilmek için oy hakkı bulunan temsilcilerin en az **${numerator}/${denominator} (%${Math.round((numerator / denominator) * 100)})** onayı gerekir.`,
+        },
+        {
+          name: `✅ Tamga & ⛔ Veto — ${DECISION_RULES.unanimityRequired}/${DECISION_RULES.unanimityRequired} Tam Oy Birliği`,
+          value: [
+            'Tüm **kararlar, etkinlikler ve ekip atamaları** Kurucu Sunucular Heyeti\'nde tam oy birliği ile kabul edilir.',
+            '• Her kurucu sunucu adına **1 oy** sayılır; onay oyu **Tamga (onay mührü)** olarak işlenir.',
+            '• **Tek Veto Durdurma Kuralı:** Kurucu sunucu yöneticilerinden **biri dahi** veto ederse öneri anında kilitlenir ve reddedilir.',
+            `• Kabul edilen kararlar ${mention(guild, 'duyuru')} kanalında **Yarlıg (resmî duyuru)** olarak yayınlanır.`,
+          ].join('\n'),
+        },
+        {
+          name: '🧭 7 Çalışma Alanı',
+          value: WORK_AREA_KEYS.map((k, i) => `${i + 1}. ${ROLE_BY_KEY.get(k)?.name ?? k}`).join('\n'),
+          inline: true,
+        },
+        {
+          name: '🔨 Ortak Ban',
+          value: `5 kurucu sunucuda kalıcı olarak banlanan oyuncular SteamID64, sebep ve kanıt özetiyle ${mention(guild, 'banListesi')} kanalında şeffaf biçimde yayınlanır. Herkes \`/ban-sorgula\` ile sorgulayabilir.`,
+          inline: true,
+        },
+        {
+          name: '📖 Söz Dağarcığı (Eski Türkçe → Güncel Türkçe)',
+          value: GLOSSARY.map((g) => `**${g.word}** — ${g.meaning}`).join(' • '),
+        },
+        {
+          name: '🎫 Başvuru & Destek',
+          value: `Temsilci kaydı, klan kaydı, şikâyet ve kanıt bildirimleri için ${mention(guild, 'destekPanel')} kanalındaki açılır menüyü kullanın.`,
+        },
+      );
+  }
 
   const logo = bundle.use('kenesLogo');
   if (logo) main.setThumbnail(logo);
-  const banner = bundle.use('banner');
-  if (banner) main.setImage(banner);
+  if (options.customImage) {
+    main.setImage(bundle.useRemote(options.customImage.url, options.customImage.name, 'tuzuk-afis'));
+  } else if (options.localAssetName) {
+    const local = getAssetByFileName(options.localAssetName);
+    if (local) main.setImage(bundle.useAsset(local));
+  } else {
+    const banner = bundle.use('banner');
+    if (banner) main.setImage(banner);
+  }
 
   // Kurucu sunucu kartları: assets/ içinde logosu bulunan her kurucu sunucu için otomatik eklenir.
   const founderEmbeds: EmbedBuilder[] = [];
@@ -173,7 +200,7 @@ export function buildWelcomeMessage(member: GuildMember): MessagePayload {
       [
         `**${KENES.fullName}** (${KENES.shortName}) topluluğuna katıldın. Otağımıza (merkezimize) hoş geldin!`,
         '',
-        `📜 Önce ${mention(guild, 'tuzuk')} kanalındaki **Bitig'i (tüzük belgesini)** oku.`,
+        `📜 Önce ${mention(guild, 'tuzuk')} kanalındaki **Keneş Tüzüğü'nü (Bitig)** oku.`,
         `📯 Duyurular için ${mention(guild, 'duyuru')} kanalını takip et.`,
         `🔨 Ortak ban listesi: ${mention(guild, 'banListesi')} • Sorgu: \`/ban-sorgula\``,
         `🎫 Temsilci / klan kaydı ve destek için: ${mention(guild, 'destekPanel')}`,
@@ -204,6 +231,7 @@ export function buildCommandRoomGuide(): MessagePayload {
         '• `/baskanlik-secimi` — 4/5 (%80) başkanlık seçimini başlatır / sonuçlandırır',
         '• `/ortak-ban-yayinla` — Halka açık ban listesine (görsel & video destekli) kayıt ekler',
         '• `/yarlig-yayinla` — Resmî duyuru veya etkinlik (görsel & video destekli) yayınlar',
+        '• `/tuzuk-duzenle` — `#kenes-tuzugu-bitig` başlığını, metnini veya görselini düzenler',
         '• `/ticket-panel-kur` — Destek panelini ve isteğe bağlı olarak tüzüğü yeniler',
       ].join('\n'),
     );

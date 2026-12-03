@@ -8,6 +8,7 @@
  */
 import { Events, MessageFlags, type Client, type Interaction } from 'discord.js';
 import { commandMap } from '../commands';
+import { handleCharterModal } from '../commands/tuzukDuzenle';
 import { handleElectionButton } from '../services/electionService';
 import { handleProposalButton, handleProposalModal } from '../services/proposalService';
 import {
@@ -127,6 +128,9 @@ export function registerInteractionEvent(client: Client): void {
 
         if (scope === 'ticket' && action === 'modal' && arg1) {
           return await submitTicketModal(interaction, arg1);
+        }
+        if (scope === 'tuzuk' && action === 'modal') {
+          return await handleCharterModal(interaction);
         }
         if (scope === 'oneri') {
           const id = parsePositiveInt(arg1);
