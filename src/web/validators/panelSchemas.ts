@@ -2,7 +2,8 @@
  * Web Yönetim Paneli Zod doğrulama şemaları.
  */
 import { z } from 'zod';
-import { STEAM_ID64_REGEX } from '../../services/banService';
+
+const STEAM_ID64_REGEX = /^7656119\d{10}$/;
 
 const snowflake = z.string().trim().regex(/^\d{17,22}$/, 'Geçersiz Discord ID biçimi.');
 const hexColor = z

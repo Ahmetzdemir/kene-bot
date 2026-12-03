@@ -175,7 +175,12 @@ Bot çalıştığında aynı süreç içinde uzaktan erişilebilir web yönetim 
 - **Ortak Ban, Ticket & 5/5 Oylama:** Yeni ortak ban yayınlama, kayıt listeleme/silme, destek talepleri ve memnuniyet puanları takibi.
 - **Güvenlik:** Bellek-içi kısa ömürlü JWT Access Token (15 dk), `HttpOnly; SameSite=Strict` Refresh Cookie, double-submit CSRF koruması, giriş hız sınırlayıcı ve Helmet CSP başlıkları.
 
-> **Dışarıdan / Uzaktan Erişim:** `.env` içinde `PANEL_HOST=0.0.0.0` tanımlıdır. VPS üzerinde doğrudan `http://<sunucu-ip>:3847` (tercihen Nginx/Caddy HTTPS reverse proxy arkasında) veya yerel bilgisayardan anında güvenli HTTPS linki için `cloudflared tunnel --url http://localhost:3847` ile uzaktan erişebilirsiniz.
+> **Vercel Üzerinde Yayınlama (Web Yönetim Paneli):** Proje `vercel.json` ve `api/index.js` (doğrudan Discord REST API v10 kullanan serverless backend, SQLite gerektirmez) ile Vercel'e tek tıkla hazırdır. https://vercel.com/new üzerinden `Ahmetzdemir/kene-bot` reposunu içe aktarıp şu ortam değişkenlerini eklemeniz yeterlidir:
+> - `DISCORD_TOKEN`
+> - `PANEL_PASSWORD`
+> - `PANEL_SECRET` (en az 32 karakter rastgele anahtar)
+>
+> **24/7 Discord Botu (Slash Komutları, Ticket Butonları, SQLite):** Vercel sunucusuz (serverless) olduğu için kalıcı Gateway botu çalıştırmaz; botun 7/24 açık kalması için projedeki `railway.json` ile **Railway**'de veya bir VPS'te `npm start` ile çalıştırabilirsiniz.
 
 ---
 
